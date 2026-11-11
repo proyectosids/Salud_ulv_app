@@ -1,49 +1,47 @@
-
 import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 
 class AnthropometricsDTO {
   final String? anthropometricID;
-  final String? userID; // Can be UUID or Code       
-  final double height;      
-  final double weight;
-  final double smm;
-  final double fatMass;
-  final double bodyFatPercentage;
-  final double bmi;
-  final double whr;
+  final String? userID; // Can be UUID or Code
+  final double? height;
+  final double? weight;
+  final double? smm;
+  final double? fatMass;
+  final double? bodyFatPercentage;
+  final double? bmi;
+  final double? whr;
   final DateTime? registeredAt;
 
   AnthropometricsDTO({
     this.anthropometricID,
-    this.userID,            
-    required this.height,
-    required this.weight,
-    required this.smm,
-    required this.fatMass,
-    required this.bodyFatPercentage,
-    required this.bmi,
-    required this.whr,
+    this.userID,
+    this.height,
+    this.weight,
+    this.smm,
+    this.fatMass,
+    this.bodyFatPercentage,
+    this.bmi,
+    this.whr,
     this.registeredAt,
   });
 
-
-  factory AnthropometricsDTO.fromDomain(Anthropometrics data) => AnthropometricsDTO(
-      anthropometricID: data.anthropometricID,
-      userID: data.userUUID,
-      height: data.height,
-      weight: data.weight,
-      smm: data.smm,
-      fatMass: data.fatMass,
-      bodyFatPercentage: data.bodyFatPercentage,
-      bmi: data.bmi,
-      whr: data.whr,
-      registeredAt: data.registeredAt!,
-    );
-
+  factory AnthropometricsDTO.fromDomain(Anthropometrics data) =>
+      AnthropometricsDTO(
+        anthropometricID: data.anthropometricID,
+        userID: data.userID,
+        height: data.height,
+        weight: data.weight,
+        smm: data.smm,
+        fatMass: data.fatMass,
+        bodyFatPercentage: data.bodyFatPercentage,
+        bmi: data.bmi,
+        whr: data.whr,
+        registeredAt: data.registeredAt!,
+      );
 
   Anthropometrics toDomain() => Anthropometrics(
-    anthropometricID: anthropometricID,   
-    userUUID: userID,                   
+    anthropometricID: anthropometricID,
+    userID: userID,
     height: height,
     weight: weight,
     smm: smm,
@@ -51,10 +49,8 @@ class AnthropometricsDTO {
     bodyFatPercentage: bodyFatPercentage,
     bmi: bmi,
     whr: whr,
-    registeredAt: registeredAt, 
-    );
-
-
+    registeredAt: registeredAt,
+  );
 
   Map<String, dynamic> toJson() {
     return {
@@ -68,9 +64,8 @@ class AnthropometricsDTO {
       "bmi": bmi,
       "whr": whr,
       "registeredAt": registeredAt!.toUtc().toIso8601String(),
-    };    
+    };
   }
-
 
   factory AnthropometricsDTO.fromJson(Map<String, dynamic> json) {
     return AnthropometricsDTO(
@@ -82,13 +77,12 @@ class AnthropometricsDTO {
       bodyFatPercentage: (json['bodyFatPercentage'] as num).toDouble(),
       bmi: (json['bmi'] as num).toDouble(),
       whr: (json['whr'] as num).toDouble(),
-      
-      registeredAt: json['registeredAt'] != null 
-          ? DateTime.parse(json['registeredAt'] as String).toLocal() 
-          : null,
+
+      registeredAt: json['registeredAt'] != null
+          ? DateTime.parse(json['registeredAt'] as String).toLocal()
+          : DateTime.now(),
     );
   }
-
 
   factory AnthropometricsDTO.fromMap(Map<String, dynamic> row) {
     return AnthropometricsDTO(
@@ -105,17 +99,16 @@ class AnthropometricsDTO {
     );
   }
 
-
   Map<String, dynamic> toMap() => {
-      'anthropometricID': anthropometricID,
-      'userUUID': userID,
-      'height': height,
-      'weight': weight,
-      'smm': smm,
-      'fatMass': fatMass,
-      'bodyFatPercentage': bodyFatPercentage,
-      'bmi': bmi,
-      'whr': whr,
-      'registeredAt': registeredAt!.toIso8601String(),
+    'anthropometricID': anthropometricID,
+    'userUUID': userID,
+    'height': height ?? 0.0,
+    'weight': weight ?? 0.0,
+    'smm': smm ?? 0.0,
+    'fatMass': fatMass ?? 0.0,
+    'bodyFatPercentage': bodyFatPercentage ?? 0.0,
+    'bmi': bmi ?? 0.0,
+    'whr': whr ?? 0.0,
+    'registeredAt': registeredAt!.toIso8601String(),
   };
 }

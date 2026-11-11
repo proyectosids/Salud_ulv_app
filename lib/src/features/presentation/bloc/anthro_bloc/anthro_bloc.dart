@@ -7,14 +7,32 @@ import 'package:salud_ulv_app/src/core/usecase/anthropometrics/get_byfield_useca
 import 'package:salud_ulv_app/src/features/presentation/bloc/anthro_bloc/anthro_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/anthro_bloc/anthro_state.dart';
 
-class SaveAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
+class SaveBasicAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   final ISaveAnthroUseCase saveAnthroUsecase;
 
-  SaveAnthroBloc({required this.saveAnthroUsecase}) : super(AnthroInitial()) {
+  SaveBasicAnthroBloc({required this.saveAnthroUsecase})
+    : super(AnthroInitial()) {
     on<SaveAnthroEvent>((event, emit) async {
       try {
         emit(AnthroLoading());
-        await saveAnthroUsecase.execute(event.data);
+        await saveAnthroUsecase.saveBasics(event.data);
+        emit(AnthroSaved());
+      } catch (e) {
+        emit(AnthroError("Error al guardar: $e"));
+      }
+    });
+  }
+}
+
+class SaveAdvancedAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
+  final ISaveAnthroUseCase saveAnthroUsecase;
+
+  SaveAdvancedAnthroBloc({required this.saveAnthroUsecase})
+    : super(AnthroInitial()) {
+    on<SaveAnthroEvent>((event, emit) async {
+      try {
+        emit(AnthroLoading());
+        await saveAnthroUsecase.saveBasics(event.data);
         emit(AnthroSaved());
       } catch (e) {
         emit(AnthroError("Couldn't save data"));
@@ -62,7 +80,7 @@ class GetAnthroAllBloc extends Bloc<AnthroEvent, AnthroState> {
       final data = await getallAnthroUsecase.execute();
       emit(AnthroListLoaded(data));
     } catch (e) {
-      emit(AnthroError("Couldn't get data"));
+      emit(AnthroError("Couldn't get data $e"));
     }
   }
 }
@@ -89,22 +107,21 @@ class GetAnthroByFieldBloc extends Bloc<AnthroEvent, AnthroState> {
   }
 }
 
-
-
 class EvalRecentAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   final ICheckRecentAnthroUseCase checkRecentAnthroUseCase;
 
-  EvalRecentAnthroBloc({required this.checkRecentAnthroUseCase}) : super(AnthroInitial()) {
+  EvalRecentAnthroBloc({required this.checkRecentAnthroUseCase})
+    : super(AnthroInitial()) {
     on<AnthroEvaluationEvent>((event, emit) async {
       try {
         emit(AnthroLoading());
-        final (anthroRanges, anthroAlerts) = await checkRecentAnthroUseCase.execute();
+        final (anthroRanges, anthroAlerts) = await checkRecentAnthroUseCase
+            .execute();
         debugPrint('ranges');
         debugPrint(anthroRanges.toString());
         debugPrint('alerts');
-                                        debugPrint(anthroAlerts.toString());
+        debugPrint(anthroAlerts.toString());
         emit(AnthroEvaluated(anthroRanges, anthroAlerts));
-
       } catch (e) {
         debugPrint('${e.runtimeType}: $e');
         emit(AnthroError("Couldn't not evaluate data"));
@@ -112,8 +129,6 @@ class EvalRecentAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
     });
   }
 }
-
-
 
 class SendAnhroBloc extends Bloc<AnthroEvent, AnthroState> {
   // Checks if there is unsynced data with the API
@@ -137,28 +152,43 @@ class SendAnhroBloc extends Bloc<AnthroEvent, AnthroState> {
   }
 }
 
+
+
+
+
+
+
+
+
+
 // Admin
-// class AnthroGetAllAdminBloc extends Bloc<AnthroEvent, AnthroState> {
-//   final GetallAnthroAdminUsecase getallAnthroUsecase;
 
-//   AnthroGetAllAdminBloc({required this.getallAnthroUsecase})
-//     : super(AnthroInitial()) {
-//     on<AnthroGetAllEvent>(_getAll);
-//   }
+class AnthroGetAllAdminBloc extends Bloc<AnthroEvent, AnthroState> {
+  final IGetAllAnthroUseCase getallAnthroAdminUsecase;
 
-//   Future<void> _getAll(
-//     AnthroGetAllEvent event,
-//     Emitter<AnthroState> emit,
-//   ) async {
-//     try {
-//       emit(AnthroLoading());
-//       final data = await getallAnthroUsecase.execute();
-//       emit(AnthroListLoaded(data));
-//     } catch (e) {
-//       emit(AnthroError("Couldn't get data"));
-//     }
-//   }
-// }
+  AnthroGetAllAdminBloc({required this.getallAnthroAdminUsecase})
+    : super(AnthroInitial()) {
+    on<AnthroGetAllEvent>((event, emit) async {
+      try {
+        emit(AnthroLoading());
+        final data = await getallAnthroAdminUsecase.execute();
+
+        if (data == null) {
+          emit(AnthroNotLoaded());
+        } 
+        else if (data.isEmpty){
+          emit(AnthroEmpty());
+        }
+        else {
+          emit(AnthroListLoaded(data));
+        }
+      } catch (e) {
+        debugPrint('${e.runtimeType}: $e');
+        emit(AnthroError("Error al consultar datos antropometricos"));
+      }
+    });
+  }
+}
 
 // class AnthroGetByUserCodeBloc extends Bloc<AnthroEvent, AnthroState> {
 //   final IGetByUserCodeAdminUseCase getByUserCodeUsecase;

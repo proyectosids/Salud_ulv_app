@@ -11,6 +11,7 @@ class RecordListPaginator extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.amountItems,
     required this.hasPrevious,
     required this.hasNext,
     required this.onPrevious,
@@ -19,6 +20,7 @@ class RecordListPaginator extends StatelessWidget {
 
   final String title;
   final String subtitle;
+  final String? amountItems;
   final bool hasPrevious;
   final bool hasNext;
   final VoidCallback? onPrevious;
@@ -50,6 +52,12 @@ class RecordListPaginator extends StatelessWidget {
             ),
             CustomTextWidget(
               label: subtitle,
+              fontSize: context.fontsSize.caption,
+              color: colors.textSecondary,
+            ),
+
+            CustomTextWidget(
+              label: amountItems ?? '',
               fontSize: context.fontsSize.caption,
               color: colors.textSecondary,
             ),
@@ -246,3 +254,12 @@ class _Stat extends StatelessWidget {
     );
   }
 }
+
+
+
+
+
+
+
+
+

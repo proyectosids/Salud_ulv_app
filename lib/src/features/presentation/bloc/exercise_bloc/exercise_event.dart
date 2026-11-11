@@ -7,6 +7,7 @@ abstract class ExerciseEvent {}
 
 
 class ExerciseGetRecentEvent extends ExerciseEvent {}
+class ExerciseGetRecentSamplesEvent extends ExerciseEvent {}
 
 class ExerciseGetSamplesEvent extends ExerciseEvent{
   final String activityID;

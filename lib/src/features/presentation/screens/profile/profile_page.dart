@@ -22,6 +22,7 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profil
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/splash_page.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/select_role_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/fomaters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/launch_url.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
@@ -191,7 +192,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
             //   listener: (context, state) {
             //     if (state is CanChangeRole) {
             //       ScaffoldMessenger.of(context).showSnackBar(
-            //         SnackBar(content: Text('Rol seleccionado: ${state.role}')),
+            //         SnackBar(content: Text('Rol seleccionado: ${state.canChange}')),
             //       );
             //     }
             //   }),
@@ -396,7 +397,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                                         ),
                                       },
                                       title: 'Elige tu sexo',
-                                      showOkButton: true,
+                                      showActions: true,
                                       child: StatefulBuilder(
                                         builder: (context, setDialogState) {
                                           return Row(
@@ -462,17 +463,40 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                           ),
                           SizedBox(height: context.spacing.sm),
 
+                          BlocBuilder<CanChangeRoleBloc, ProfileState>(
+                            builder: (context, state) {
+                              debugPrint(state.toString());
+                              if (state is CanChangeRole) {
+                                return IconTextTile(
+                                  icon: Icons.verified_user,
+                                  label: "Cambiar cuenta",
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          const SelectRolePage(),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return SizedBox();
+                            },
+                          ),
+                          // final spacing = context.spacing;
+
                           IconTextTile(
                             icon: Icons.password,
                             label: "Eliminar cuenta",
-                            onTap: () => CustomAlertDialog.show(
+                            onTap: () => CustomDialog.show(
                               context,
                               title: "Borrar cuenta",
-                              message:
-                                  "¿Seguro que quiere borrar su cuenta? Todo los datos y progreso de la cuenta $email se perderán",
-                              onTap: () => context.read<DeleteAccBloc>().add(
-                                DeleteAccountEvent(),
+                              child: CustomTextWidget(
+                                label:
+                                    "¿Seguro que quiere borrar su cuenta? Todo los datos y progreso de la cuenta $email se perderán",
                               ),
+                              onOkPressed: () => context
+                                  .read<DeleteAccBloc>()
+                                  .add(DeleteAccountEvent()),
                             ),
                           ),
                           SizedBox(height: context.spacing.sm),
@@ -480,11 +504,14 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                           IconTextTile(
                             icon: Icons.logout,
                             label: "Cerrar sesión",
-                            onTap: () => CustomAlertDialog.show(
+                            onTap: () => CustomDialog.show(
                               context,
                               title: "Cerrar sesión",
-                              message: "¿Quieres cerrar sesión?",
-                              onTap: () =>
+                              child: CustomTextWidget(
+                                label: "¿Quieres cerrar sesión?",
+                              ),
+                              showActions: true,
+                              onOkPressed: () =>
                                   context.read<LogoutBloc>().add(LogoutEvent()),
                             ),
                           ),

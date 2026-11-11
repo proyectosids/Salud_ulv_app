@@ -2,7 +2,8 @@ import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 
 // User use cases
 abstract class ISaveAnthroUseCase {
-  Future<void> execute(Anthropometrics data);
+  Future<void> saveBasics(Anthropometrics data);
+  Future<void> saveAdvanced(Anthropometrics data);
 }
 
 abstract class IGetRecentAnthroUseCase {
@@ -25,6 +26,8 @@ abstract class ICheckRecentAnthroUseCase {
 abstract class ISendAnthroUseCase {
   Future<bool> execute();
 }
+
+
 
 
 

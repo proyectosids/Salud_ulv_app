@@ -55,6 +55,7 @@ class LoginUsecase implements ILoginUseCase {
     final typeID = data['typeID'];
     final roles = (data['roles'] as List).cast<String>();
     final userUUID = tokenUser['userUUID'];
+    
     final user = User(
       userUUID: userUUID,
       userCode: tokenUser['userCode'],

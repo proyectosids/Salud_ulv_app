@@ -270,30 +270,9 @@ class WalkSamplesRepo implements IActivitySampleRepo {
     }
   }
 
-  // @override
-  // Future<List<IActivitySample>?>getSamples (String activityID) async {
-  //   try {
-  //     debugPrint('in db: $activityID');
-  //     final db = await _db;
 
-  //     final data = await db.query(
-  //       _tableName,
-  //       where: 'activityID = ?',
-  //       whereArgs: [activityID],
-  //       orderBy: 'timestamp_ms DESC');
 
-  //     debugPrint('data samples from db: $data');
 
-  //     final result = data.map((row) => WalkActivitySampleDTO.fromMap(row).toDomain()).toList();
-  //     // debugPrint(result.toString());
-
-  //     return result;
-
-  //   } catch (e) {
-  //     debugPrint(e.toString());
-  //     throw Exception("Error in getting data");
-  //   }
-  // }
 
   @override
   Future<List<IActivitySample>?> getSamples(String activityID) async {

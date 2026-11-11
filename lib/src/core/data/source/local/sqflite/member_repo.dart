@@ -25,7 +25,7 @@ class MemberLocalRepo implements IUsersLocalRepo, IMemberLocalRepo {
       final model = MemberInfoDTO.fromDomain(memberInfo).toMap();
       debugPrint(model.toString());
 
-      await db.insert('Members', model, conflictAlgorithm: .replace);
+      await db.insert('Members', model, conflictAlgorithm: ConflictAlgorithm.replace);
     } catch (e) {
       debugPrint(e.toString());
       throw Exception('Error saving member info');

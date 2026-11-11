@@ -8,12 +8,12 @@ import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
 import 'package:salud_ulv_app/src/core/data/DTOs/anthro_dto.dart';
 
-class AnthroController implements IAnthropometricExtRepo {
+class AnthroExternalRepo implements IAnthropometricExtRepo {
   final http.Client _client;
   final AuthenticatedHeadersProvider _headersProvider;
   final Uri Function(String path) _apiUri;
 
-  AnthroController({
+  AnthroExternalRepo({
     http.Client? client,
     ITokenStorageRepo? tokenStorage,
     Uri Function(String path)? apiUri,
@@ -47,10 +47,15 @@ class AnthroController implements IAnthropometricExtRepo {
 
       debugPrint("Sending item to API");
     } catch (e) {
+      debugPrint("Sending item to API");
       rethrow;
     }
   }
 
+
+
+
+  @override
   Future<List<Anthropometrics>?> getAll() async {
     try {
       final response = await _client
@@ -73,14 +78,18 @@ class AnthroController implements IAnthropometricExtRepo {
       final body = jsonDecode(response.body);
       debugPrint("Taking data from API");
 
-      return (body['data'] as List)
+
+      final result =  (body['data'] as List)
           .map(
             (item) => AnthropometricsDTO.fromJson(
               item as Map<String, dynamic>,
             ).toDomain(),
           )
           .toList();
+
+        return result;
     } catch (e) {
+      debugPrint(e.toString());
       rethrow;
     }
   }

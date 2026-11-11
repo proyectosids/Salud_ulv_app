@@ -275,6 +275,11 @@ debugPrint('Padre en Running: ${parentRunning.isNotEmpty} | en Walk: ${parentWal
     }
   }
 
+
+
+
+
+
   @override
   Future<List<IActivitySample>?> getSamples(String activityID) async {
     try {

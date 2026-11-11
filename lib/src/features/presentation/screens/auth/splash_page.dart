@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/sqflite/member_repo.dart';
 import 'package:salud_ulv_app/src/core/usecase/auth/check_auth_usecase.dart';
+import 'package:salud_ulv_app/src/core/usecase/auth/login_guest_usecase.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/login_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/sign_up_page.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
@@ -10,6 +12,7 @@ import 'package:salud_ulv_app/src/core/data/source/local/sqflite/user_repo.dart'
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/main_wrapper.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
@@ -35,8 +38,16 @@ class SplashPage extends StatelessWidget {
           ),
         ),
 
-        // BlocProvider(
-        //   create: (context) => )
+        BlocProvider(
+          create: (context) => LoginGuestBloc(
+            loginGuestUseCase: LoginGuestUsecase(
+              TokenHandler(),
+              TokenStorage(),
+              UserLocalRepo(),
+              MemberLocalRepo(),
+            ),
+          ),
+        ),
       ],
 
       child: const _SplashPage(),
@@ -90,18 +101,40 @@ class _SplashPageState extends State<_SplashPage> {
           top: true,
           bottom: true,
 
-          child: BlocListener<CheckAuthBloc, AuthState>(
-            listener: (context, state) {
-              if (state is Authenticated) {
-                Navigator.of(context).pushReplacementNamed('/mainWrapper');
-              }
+          child: MultiBlocListener(
+            listeners: [
+              BlocListener<CheckAuthBloc, AuthState>(
+                listener: (context, state) {
+                  if (state is Authenticated) {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainWrapper(fullNavigationSpace: true,)),
+                    );
+                  }
 
-              if (state is AuthError) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(state.message)));
-              }
-            },
+                  if (state is AuthError) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(state.message)));
+                  }
+                },
+              ),
+
+              BlocListener<LoginGuestBloc, AuthState>(
+                listener: ((context, state) {
+                  if (state is Authenticated) {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const MainWrapper()),
+                    );
+                  }
+
+                  if (state is AuthError) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(state.message)));
+                  }
+                }),
+              ),
+            ],
 
             child: Padding(
               padding: EdgeInsets.all(context.spacing.md),
@@ -116,6 +149,7 @@ class _SplashPageState extends State<_SplashPage> {
                     Align(
                       alignment: .bottomLeft,
                       child: Column(
+                        mainAxisAlignment: .center,
                         crossAxisAlignment: .stretch,
 
                         children: [
@@ -141,6 +175,15 @@ class _SplashPageState extends State<_SplashPage> {
                                 // color: const Color.fromARGB(255, 29, 29, 29).withAlpha(1000),
                                 colorBlendMode: BlendMode.modulate,
                               ),
+                              SizedBox(width: context.spacing.lg),
+
+                              Image.asset(
+                                'assets/logos/ULV-logo-white.png',
+                                height: 50,
+                                width: 50,
+                                // color: const Color.fromARGB(255, 29, 29, 29).withAlpha(1000),
+                                colorBlendMode: BlendMode.modulate,
+                              ),
                             ],
                           ),
 
@@ -150,7 +193,7 @@ class _SplashPageState extends State<_SplashPage> {
                             label:
                                 "Camina, corre y lleva tu progreso, siempre ADELANTE",
                             fontSize: context.fontsSize.body,
-                            color: context.colors.textSecondary,
+                            color: context.colors.textAlt,
                             fontWeight: FontWeight.w700,
                             textAlign: TextAlign.left,
                           ),
@@ -161,7 +204,8 @@ class _SplashPageState extends State<_SplashPage> {
                             fontSize: context.fontsSize.body,
                             color: Colors.transparent,
                             fullWidth: true,
-                            textColor: context.colors.border,
+                            textColor: context.colors.textAlt,
+                            showShadow: false,
                             onPressed: () {
                               Navigator.push(
                                 context,
@@ -179,7 +223,8 @@ class _SplashPageState extends State<_SplashPage> {
                             fontSize: context.fontsSize.body,
                             color: Colors.transparent,
                             fullWidth: true,
-                            textColor: context.colors.border,
+                            textColor: context.colors.textAlt,
+                            showShadow: false,
                             onPressed: () {
                               Navigator.push(
                                 context,
@@ -190,6 +235,21 @@ class _SplashPageState extends State<_SplashPage> {
                             },
                           ),
 
+                          SizedBox(height: context.spacing.md),
+
+                          Align(
+                            alignment: .center,
+                            child: GestureDetector(
+                              onTap: () => context.read<LoginGuestBloc>().add(
+                                LoginGuestEvent(),
+                              ),
+                              child: CustomTextWidget(
+                                label: 'Entrar como invitado',
+                                fontSize: context.fontsSize.caption,
+                                color: context.colors.textAlt,
+                              ),
+                            ),
+                          ),
                           SizedBox(height: context.spacing.md),
                         ],
                       ),

@@ -115,6 +115,25 @@ class LoginBloc extends Bloc<AuthEvent, AuthState> {
 }
 
 
+class LoginGuestBloc extends Bloc<AuthEvent, AuthState> {
+  final ILoginGuestUseCase loginGuestUseCase;
+
+  LoginGuestBloc({required this.loginGuestUseCase}) : super(AuthInitial()) {
+    on<LoginGuestEvent>((event, emit) async {
+      try {
+        emit(AuthLoading());
+        await loginGuestUseCase.execute();
+        emit(Authenticated());
+      } catch (e) {
+        emit(AuthError(e.toString()));
+      }
+    });
+  }
+}
+
+
+
+
 class ChangePasswordBloc extends Bloc<AuthEvent, AuthState> {
   final IChangePWUseCase changePWUseCase;
 

@@ -4,115 +4,6 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/shadows.da
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
-class CustomAlertDialog extends StatelessWidget {
-  final String title;
-  final String message;
-  final Color? color;
-  final Color? backgroundColor;
-  final String cancelLabel;
-  final String confirmLabel;
-  final Color? cancelColor;
-  final Color? confirmColor;
-  final void Function()? onTap;
-  final void Function()? onCancel;
-  final bool showCancel;
-
-  const CustomAlertDialog({
-    super.key,
-    required this.title,
-    required this.message,
-    required this.onTap,
-    this.color,
-    this.backgroundColor,
-    this.cancelLabel = 'No',
-    this.confirmLabel = 'Sí',
-    this.cancelColor,
-    this.confirmColor,
-    this.onCancel,
-    this.showCancel = true,
-  });
-
-  // Static helper that handles showDialog internally
-  static Future<void> show(
-    BuildContext context, {
-    required String title,
-    required String message,
-    required void Function()? onTap,
-    void Function()? onCancel,
-    Color? color,
-    Color? backgroundColor,
-    String cancelLabel = 'No',
-    String confirmLabel = 'Sí',
-    Color? cancelColor,
-    Color? confirmColor,
-    bool showCancel = true,
-    bool barrierDismissible = true,
-  }) {
-    return showDialog(
-      context: context,
-      barrierDismissible: barrierDismissible,
-      builder: (dialogContext) => CustomAlertDialog(
-        title: title,
-        message: message,
-        color: color ?? context.colors.textPrimary,
-        backgroundColor: backgroundColor,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
-        cancelColor: cancelColor,
-        confirmColor: confirmColor,
-        showCancel: showCancel,
-        onCancel: () {
-          Navigator.of(dialogContext).pop();
-          onCancel?.call();
-        },
-        onTap: () {
-          Navigator.of(dialogContext).pop();
-          onTap?.call();
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return AlertDialog(
-      title: CustomTextWidget(
-        label: title,
-        fontSize: context.fontsSize.body,
-        textAlign: TextAlign.left,
-        fontWeight: .w800,
-        color: color,
-      ),
-      content: CustomTextWidget(
-        label: message,
-        fontSize: context.fontsSize.caption,
-        textAlign: TextAlign.left,
-        color: color,
-      ),
-      actions: [
-        if (showCancel)
-          TextButton(
-            onPressed: onCancel ?? () => Navigator.of(context).pop(),
-            child: Text(
-              cancelLabel,
-              style: TextStyle(color: cancelColor ?? colors.textSecondary),
-            ),
-          ),
-        TextButton(
-          onPressed: onTap,
-          child: Text(
-            confirmLabel,
-            style: TextStyle(color: confirmColor ?? colors.danger),
-          ),
-        ),
-      ],
-      elevation: 20,
-      backgroundColor: backgroundColor ?? colors.background,
-    );
-  }
-}
 
 class CustomDialog extends StatelessWidget {
   const CustomDialog({
@@ -123,9 +14,16 @@ class CustomDialog extends StatelessWidget {
     this.backgroundColor,
     this.internalPadding,
     this.showCloseButton = true,
-    this.showOkButton = false,
+    this.showActions = false,
     this.okLabel = 'Aceptar',
     this.onOkPressed,
+    this.cancelLabel = 'Cancelar',
+    this.onCancelPressed,
+    this.icon,
+    this.iconColor,
+    this.iconSize,
+    this.image,
+    this.imageSize = 80,
   });
 
   final Widget child;
@@ -135,16 +33,34 @@ class CustomDialog extends StatelessWidget {
   final double? internalPadding;
   final bool showCloseButton;
 
-  /// Shows a confirm/OK button at the bottom, for decisions or committing a value.
-  final bool showOkButton;
+  /// Muestra los botones de cancelar y aceptar.
+  final bool showActions;
 
-  /// Label for the OK button.
+  /// Label del botón de aceptar.
   final String okLabel;
 
-  /// Called when OK is tapped. Dialog closes automatically after.
-  /// If you need the result to carry a value, return it via Navigator.pop
-  /// yourself inside this callback instead, and leave onOkPressed null.
+  /// Acción al presionar aceptar.
   final VoidCallback? onOkPressed;
+
+  /// Label del botón de cancelar.
+  final String cancelLabel;
+
+  /// Acción al presionar cancelar.
+  final VoidCallback? onCancelPressed;
+
+  /// [CENTER] Ícono centrado, dentro de un círculo suave, arriba del contenido.
+  final IconData? icon;
+  final Color? iconColor;
+
+  /// Tamaño del ícono. Si es null usa el tamaño grande del tema.
+  final double? iconSize;
+
+  /// [CENTER] Imagen centrada arriba del contenido.
+  /// Si se pasan [image] e [icon] a la vez, se muestra la imagen.
+  final ImageProvider? image;
+
+  /// Ancho y alto de la imagen.
+  final double imageSize;
 
   static Future<T?> show<T>(
     BuildContext context, {
@@ -154,9 +70,16 @@ class CustomDialog extends StatelessWidget {
     Color? backgroundColor,
     double? internalPadding,
     bool showCloseButton = true,
-    bool showOkButton = false,
+    bool showActions = false,
     String okLabel = 'Aceptar',
     VoidCallback? onOkPressed,
+    String cancelLabel = 'Cancelar',
+    VoidCallback? onCancelPressed,
+    IconData? icon,
+    Color? iconColor,
+    double? iconSize,
+    ImageProvider? image,
+    double imageSize = 80,
     bool barrierDismissible = true,
   }) {
     return showDialog<T>(
@@ -168,21 +91,77 @@ class CustomDialog extends StatelessWidget {
         backgroundColor: backgroundColor,
         internalPadding: internalPadding,
         showCloseButton: showCloseButton,
-        showOkButton: showOkButton,
+        showActions: showActions,
         okLabel: okLabel,
         onOkPressed: onOkPressed,
+        cancelLabel: cancelLabel,
+        onCancelPressed: onCancelPressed,
+        icon: icon,
+        iconColor: iconColor,
+        iconSize: iconSize,
+        image: image,
+        imageSize: imageSize,
         child: child,
       ),
     );
+  }
+
+  // [CENTER] Imagen o ícono centrado.
+  Widget? _buildCenterVisual(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+
+    final imageProvider = image;
+
+    if (imageProvider != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(spacing.radiusMd),
+        child: Image(
+          image: imageProvider,
+          width: imageSize,
+          height: imageSize,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              const SizedBox.shrink(),
+        ),
+      );
+    }
+
+    final iconData = icon;
+
+    if (iconData != null) {
+      final color = iconColor ?? colors.secondary;
+
+      return Container(
+        padding: EdgeInsets.all(spacing.md),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          iconData,
+          color: color,
+          size: iconSize ?? context.iconSize.lg,
+        ),
+      );
+    }
+
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final spacing = context.spacing;
+    final centerVisual = _buildCenterVisual(context);
 
-    onTapedOK(Function onOkPressed) {
-      onOkPressed();
+    void onTapedOK() {
+      onOkPressed?.call();
+      Navigator.pop(context);
+    }
+
+    void onTapedCancel() {
+      onCancelPressed?.call();
       Navigator.pop(context);
     }
 
@@ -196,7 +175,7 @@ class CustomDialog extends StatelessWidget {
           color: backgroundColor ?? colors.surface,
           borderRadius: BorderRadius.circular(spacing.radiusLg),
           border: Border.all(color: colors.border),
-          boxShadow: context.shadows.boxShadow,
+          boxShadow: context.shadows.md(),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -217,6 +196,7 @@ class CustomDialog extends StatelessWidget {
                     )
                   else
                     const Spacer(),
+
                   if (showCloseButton)
                     GestureDetector(
                       onTap: () => Navigator.pop(context),
@@ -228,33 +208,63 @@ class CustomDialog extends StatelessWidget {
                     ),
                 ],
               ),
-            if (title != null || showCloseButton) SizedBox(height: spacing.md),
+
+            if (title != null || showCloseButton)
+              SizedBox(height: spacing.md),
+
+            // Imagen o ícono centrado.
+            if (centerVisual != null) ...[
+              Center(child: centerVisual),
+              SizedBox(height: spacing.md),
+            ],
 
             child,
 
-            if (showOkButton) ...[
+            // Botones de cancelar y aceptar.
+            if (showActions) ...[
               SizedBox(height: spacing.lg),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (onOkPressed != null) {
-                      // onOkPressed!();
-                      onTapedOK(onOkPressed!);
-                    } else {
-                      Navigator.pop(context);
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.secondary,
-                    foregroundColor: colors.onSecondary,
-                    padding: EdgeInsets.symmetric(vertical: spacing.sm),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(spacing.radiusMd),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onTapedCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: colors.textSecondary,
+                        side: BorderSide(color: colors.border),
+                        padding: EdgeInsets.symmetric(
+                          vertical: spacing.sm,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            spacing.radiusMd,
+                          ),
+                        ),
+                      ),
+                      child: Text(cancelLabel),
                     ),
                   ),
-                  child: Text(okLabel),
-                ),
+
+                  SizedBox(width: spacing.sm),
+
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: onTapedOK,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.secondary,
+                        foregroundColor: colors.onSecondary,
+                        padding: EdgeInsets.symmetric(
+                          vertical: spacing.sm,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            spacing.radiusMd,
+                          ),
+                        ),
+                      ),
+                      child: Text(okLabel),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

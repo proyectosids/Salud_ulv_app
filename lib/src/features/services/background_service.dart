@@ -11,6 +11,7 @@ Future<void> initializeService() async {
 
   await service.configure(
     iosConfiguration: IosConfiguration(
+      autoStart: false, // <- agregar
       onForeground: onStart,
       onBackground: onIosBackground,
     ),

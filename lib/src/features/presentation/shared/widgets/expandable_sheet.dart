@@ -58,7 +58,7 @@ class ExpandableSheet extends StatelessWidget {
               top: Radius.circular(spacing.radiusLg),
             ),
             border: Border.all(color: colors.border),
-            boxShadow: context.shadows.boxShadow,
+            boxShadow: context.shadows.md(),
           ),
           child: SingleChildScrollView(
             controller: scrollController, // IMPORTANT

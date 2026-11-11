@@ -95,6 +95,8 @@ class _TabbedContainerState extends State<TabbedContainer> {
   }
 }
 
+
+
 class _TabButton extends StatelessWidget {
   const _TabButton({
     required this.page,
@@ -112,8 +114,8 @@ class _TabButton extends StatelessWidget {
     final spacing = context.spacing;
     final textTheme = Theme.of(context).textTheme;
 
-    final activeColor = colors.secondary;
-    final inactiveColor = colors.textSecondary;
+    final activeColor = colors.textPrimary;
+    final inactiveColor = colors.secondary;
 
     return InkWell(
       onTap: onTap,

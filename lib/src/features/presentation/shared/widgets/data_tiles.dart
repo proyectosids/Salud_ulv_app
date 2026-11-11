@@ -173,7 +173,7 @@ class GridDataTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusLg),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -229,6 +229,9 @@ class GridDataTile extends StatelessWidget {
   }
 }
 
+
+
+
 class GridDataTileTrasparent extends StatelessWidget {
   const GridDataTileTrasparent({
     super.key,
@@ -237,8 +240,14 @@ class GridDataTileTrasparent extends StatelessWidget {
     required this.data,
     this.sufix = '',
     this.iconColor,
-    this.width = 150,
-    this.height = 110,
+    this.width, // null = se ajusta al contenido
+    this.height, // null = se ajusta al contenido
+    this.minWidth = 0,
+    this.minHeight = 0,
+    this.maxWidth = double.infinity,
+    this.dataSize,
+    this.labelSize,
+    this.iconSize,
   });
 
   final FaIconData? icon;
@@ -246,80 +255,97 @@ class GridDataTileTrasparent extends StatelessWidget {
   final String? label;
   final String sufix;
   final String data;
-  final double width;
-  final double height;
+
+  /// Si se define, fuerza un tamaño fijo (comportamiento anterior).
+  /// Si es null, el tile crece o se encoge según su contenido.
+  final double? width;
+  final double? height;
+
+  /// Límites opcionales cuando width/height son null.
+  final double minWidth;
+  final double minHeight;
+  final double maxWidth;
+
+  final double? labelSize;
+  final double? dataSize;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final spacing = context.spacing;
-    final innerWidth = (width - spacing.md * 2).clamp(0.0, double.infinity);
+    final hasLabel = label != null && label!.isNotEmpty;
 
     return Container(
+      // Con width/height null, el Container toma el tamaño del contenido.
       width: width,
       height: height,
+      constraints: BoxConstraints(
+        minWidth: minWidth,
+        minHeight: minHeight,
+        maxWidth: maxWidth,
+      ),
       padding: EdgeInsets.all(spacing.md),
       decoration: BoxDecoration(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(spacing.radiusLg),
-        // border: Border.all(color: Colors.black),
       ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: innerWidth),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                FaIcon(
-                  icon,
-                  color: iconColor ?? colors.textPrimary,
-                  size: context.iconSize.lg,
-                ),
-                SizedBox(height: spacing.xxs),
-              ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (icon != null) ...[
+            FaIcon(
+              icon,
+              color: iconColor ?? colors.textPrimary,
+              size: iconSize ?? context.iconSize.lg,
+            ),
+            SizedBox(height: spacing.xxs),
+          ],
 
-              Text.rich(
+          Text.rich(
+            TextSpan(
+              children: [
                 TextSpan(
-                  children: [
-                    TextSpan(
-                      text: data,
-                      style: TextStyle(
-                        color: colors.secondary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: context.fontsSize.display,
-                      ),
-                    ),
-                    if (sufix.isNotEmpty)
-                      TextSpan(
-                        text: ' $sufix',
-                        style: TextStyle(
-                          color: colors.secondary,
-                          fontWeight: FontWeight.w500,
-                          fontSize: context.fontsSize.caption,
-                        ),
-                      ),
-                  ],
+                  text: data,
+                  style: TextStyle(
+                    color: colors.secondary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: dataSize ?? context.fontsSize.display,
+                  ),
                 ),
-                maxLines: 1,
-                textAlign: TextAlign.center,
-              ),
-
-              SizedBox(height: spacing.xs),
-              CustomTextWidget(
-                label: label ?? '',
-                color: colors.textPrimary,
-                fontSize: context.fontsSize.caption,
-              ),
-            ],
+                if (sufix.isNotEmpty)
+                  TextSpan(
+                    text: ' $sufix',
+                    style: TextStyle(
+                      color: colors.secondary,
+                      fontWeight: FontWeight.w500,
+                      fontSize: labelSize ?? context.fontsSize.caption,
+                    ),
+                  ),
+              ],
+            ),
+            textAlign: TextAlign.center,
           ),
-        ),
+
+          if (hasLabel) ...[
+            SizedBox(height: spacing.xs),
+            CustomTextWidget(
+              label: label!,
+              color: colors.textPrimary,
+              fontSize: labelSize ?? context.fontsSize.caption,
+            ),
+          ],
+        ],
       ),
     );
   }
 }
+
+
+
+
+
 
 class MetricSummaryCard extends StatelessWidget {
   const MetricSummaryCard({
@@ -386,7 +412,7 @@ class MetricSummaryCard extends StatelessWidget {
         color: backgroundColor ?? colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusMd),
         border: Border.all(color: colors.border),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -474,7 +500,7 @@ class DurationMetricCard extends StatelessWidget {
         color: backgroundColor ?? colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusMd),
         border: Border.all(color: colors.border),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

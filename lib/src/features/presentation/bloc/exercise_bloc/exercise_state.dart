@@ -15,6 +15,11 @@ class ExerciseRecentLoaded extends ExerciseState {
   ExerciseRecentLoaded(this.data);
 }
 
+class ExerciseRecentSampleLoaded extends ExerciseState {
+  final List<IActivitySample>? data;
+  ExerciseRecentSampleLoaded(this.data);
+}
+
 class ExerciseListLoaded extends ExerciseState {
   final List<IPhysicalActivity>? data;
   ExerciseListLoaded(this.data);

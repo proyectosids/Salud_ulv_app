@@ -36,7 +36,10 @@ class CanChangeRoleBloc extends Bloc<ProfileEvent, ProfileState>{
         emit(ProfileLoading());
         final canChange = await canChangeRolesVerifier.execute();
         debugPrint('In bloc can change role: $canChange');
-        emit(CanChangeRole(canChange));
+        if(canChange){
+        emit(CanChangeRole());
+        } 
+        
       } catch (e) {
         emit(ProfileError(''));
       }

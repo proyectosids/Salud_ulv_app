@@ -5,8 +5,10 @@ abstract class AnthroState {}
 
 class AnthroInitial extends AnthroState{}
 class AnthroLoading extends AnthroState{}
-
+class AnthroEmpty extends AnthroState{}
+class AnthroNotLoaded extends AnthroState{}
 class AnthroSaved extends AnthroState{}
+
 class AnthroSyncPendingState extends AnthroState{}
 class AnthroSent extends AnthroState{}
 

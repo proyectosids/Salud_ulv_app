@@ -11,10 +11,8 @@ class ProfileLoaded extends ProfileState{
   ProfileLoaded(this.user);
 }
 
-class CanChangeRole extends ProfileState{
-  final bool canChange;
-  CanChangeRole(this.canChange);
-}
+class CanChangeRole extends ProfileState{}
+// class CannotChangeRole extends ProfileState{}
 
 class RoleSelected extends ProfileState{
   final String role;

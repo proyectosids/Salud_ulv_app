@@ -120,7 +120,7 @@ Widget exerciseInfoCard(
     decoration: BoxDecoration(
       color: colors.surface.withValues(alpha: 0.94),
       borderRadius: BorderRadius.circular(24),
-      boxShadow: context.shadows.boxShadow,
+      boxShadow: context.shadows.md(),
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -340,7 +340,7 @@ class TrackActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final bg = color ?? colors.secondary;
-    final fg = foregroundColor ?? colors.foregroundFor(bg);
+    final fg = foregroundColor ?? colors.textPrimary;
 
     return SizedBox(
       width: width ?? double.infinity,
@@ -501,7 +501,7 @@ class _SlideToConfirmState extends State<SlideToConfirm> {
                       color: accent,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(widget.icon, color: colors.onWarning),
+                    child: Icon(widget.icon, color: colors.warning),
                   ),
                 ),
               ),

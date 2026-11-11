@@ -24,6 +24,32 @@ class ExerciseGetRecentBloc extends Bloc<ExerciseEvent, ExerciseState> {
   }
 }
 
+
+
+class ExerciseGetRecentSamplesBloc extends Bloc<ExerciseEvent, ExerciseState> {
+  final IGetRecentSamplesUseCase getRecentSamplesUseCase ;
+
+  ExerciseGetRecentSamplesBloc({required this.getRecentSamplesUseCase})
+    : super(ExerciseInitial()) {
+    on<ExerciseGetRecentSamplesEvent>((event, emit) async {
+      try {
+        emit(ExerciseLoading());
+        final data = await getRecentSamplesUseCase.execute();
+        debugPrint('Data in bloc $data');
+        emit(ExerciseRecentSampleLoaded(data));
+      } catch (e) {
+        debugPrint(e.toString());
+        emit(ExerciseError("Error in bloc"));
+      }
+    });
+  }
+}
+
+
+
+
+
+
 class ExerciseGetSamplesBLoc extends Bloc<ExerciseEvent, ExerciseState> {
   final IGetSamplesUseCase getRecentSamplesUseCase;
 

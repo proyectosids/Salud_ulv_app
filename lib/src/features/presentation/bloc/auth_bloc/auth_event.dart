@@ -51,6 +51,8 @@ class LoginEvent extends AuthEvent {
   LoginEvent({required this.input, required this.password});
 }
 
+class LoginGuestEvent extends AuthEvent{}
+
 class CheckAuthEvent extends AuthEvent {}
 
 class CheckRoleEvent extends AuthEvent {}

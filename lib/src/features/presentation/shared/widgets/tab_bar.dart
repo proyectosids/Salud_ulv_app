@@ -63,7 +63,7 @@ class _CustomTabBarState extends State<CustomTabBar> {
         color: widget.backgroundColor ?? colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusLg),
         border: Border.all(color: colors.border),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
       child: Row(
         children: [

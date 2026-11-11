@@ -34,8 +34,17 @@ abstract class ILocationTrackable {
 
 // Structures for a shared use case, all for physical activities
 
+
+
+
+
+
 abstract class IGetRecentExerciseUseCase {
   Future<IPhysicalActivity?> execute();
+}
+
+abstract class IGetRecentSamplesUseCase {
+  Future<List<IActivitySample>?> execute();
 }
 
 abstract class IGetSamplesUseCase {

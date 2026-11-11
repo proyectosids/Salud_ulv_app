@@ -125,6 +125,9 @@ class RunningActivityUsecase
 
   @override
   Coordinates? get currentLocation {
+
+    ///////////////// check this
+
     // latitude/longitude arrancan en 0.0 hasta la primera lectura;
     // usa startLatitude como señal de que ya hay un fix real.
     if (geolocatorSensor.startLatitude == null) return null;
@@ -398,6 +401,10 @@ class RunningActivityUsecase
         latitude: geolocatorSensor.latitude,
         longitude: geolocatorSensor.longitude,
       );
+
+      debugPrint(snapshotData.activityID);
+      debugPrint(snapshotData.latitude.toString());
+      debugPrint(snapshotData.longitude.toString());
 
       await aerobicSampleRepo.save(snapshotData);
 

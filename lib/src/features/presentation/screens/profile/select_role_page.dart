@@ -8,8 +8,10 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profil
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/splash_page.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
 
 class SelectRolePage extends StatelessWidget {
@@ -83,13 +85,11 @@ class _SelectRolePageState extends State<_SelectRolePage> {
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: .stretch,
+                crossAxisAlignment: .center,
                 children: [
 
-                  Center(
-                    // child: TitleWidget(title: "Selecciona un rol"),
-                  ),
-                  const SizedBox(height: 20),
+                  CustomTextWidget(label: 'Selecciona un rol', fontSize: context.fontsSize.display, fontWeight: .w700,),
+                  SizedBox(height: context.spacing.lg,),
                     
                   // ElevatedButton(
                   //   onPressed: () {
@@ -108,8 +108,11 @@ class _SelectRolePageState extends State<_SelectRolePage> {
                   // ),
             
                   GridActionTile(
-                    icon: FontAwesomeIcons.solidUser, 
-                    label: "Miembro", 
+                    icon: FontAwesomeIcons.solidUser,                 
+                    labelPrefix: 'Miembro',
+                    label: 'Realiza actividades físicas, registra datos antropométricos, lleva un seguimiento y observa tu progreso', 
+                    titleFontWeight: FontWeight.w700,
+                    
                     onTap: () {context.read<SelectRoleBloc>().add(SelectRoleEvent('Member'));}
                   ),
             
@@ -117,7 +120,8 @@ class _SelectRolePageState extends State<_SelectRolePage> {
             
                   GridActionTile(
                     icon: FontAwesomeIcons.userShield, 
-                    label: "Administrador", 
+                    labelPrefix: 'Administrador',
+                    label: 'Consulta datos de actividades físicas y antropometría de los miembros mediante gráficas y estadísticas', 
                     onTap: () {context.read<SelectRoleBloc>().add(SelectRoleEvent('Admin'));}
                   ),
                 ],

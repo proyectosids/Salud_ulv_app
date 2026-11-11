@@ -12,40 +12,82 @@ class UserLocalRepo implements IUsersLocalRepo, IUserLocalRepo {
   Future<Database> get _db async => await AppDatabase.database;
   // final CurrentUserSession currentUserSession = CurrentUserSession();
 
+  // @override
+  // Future<void> save(User user) async {
+  //   try {
+  //     final db = await _db;
+
+  //     final existing = await db.query(
+  //       'Users',
+  //       where: 'userUUID = ?',
+  //       whereArgs: [user.userUUID],
+  //       limit: 1,
+  //     );
+
+  //     if (existing.isNotEmpty) {
+
+  //       debugPrint('User already exists locally, skipping overwrite');
+  //       return;
+  //     }
+
+  //     final model = UserDTO.fromDomain(user).toMap();
+  //     final mModel = {'userUUID': user.userUUID};
+  //     debugPrint('In model db: ${model.toString()}');
+
+  //     await db.insert(
+  //       'Users',
+  //       model,
+  //       conflictAlgorithm: ConflictAlgorithm.replace,
+  //     );
+  //     await db.insert(
+  //       'Members',
+  //       mModel,
+  //       conflictAlgorithm: ConflictAlgorithm.replace,
+  //     );
+  //   } catch (e) {
+  //     throw Exception(e.toString());
+  //   }
+  // }
+
   @override
   Future<void> save(User user) async {
     try {
       final db = await _db;
-
-      final existing = await db.query(
-        'Users',
-        where: 'userUUID = ?',
-        whereArgs: [user.userUUID],
-        limit: 1,
-      );
-
-      if (existing.isNotEmpty) {
-        debugPrint('User already exists locally, skipping overwrite');
-        return;
-      }
-
       final model = UserDTO.fromDomain(user).toMap();
-      final mModel = {'userUUID': user.userUUID};
 
-      await db.insert(
-        'Users',
-        model,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-      await db.insert(
-        'Members',
-        mModel,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.transaction((txn) async {
+        final existing = await txn.query(
+          'Users',
+          columns: ['userUUID'],
+          where: 'userUUID = ?',
+          whereArgs: [user.userUUID],
+          limit: 1,
+        );
+
+        if (existing.isNotEmpty) {
+          // Ya existe: actualizar (roles, nombre, etc.)
+          await txn.update(
+            'Users',
+            model,
+            where: 'userUUID = ?',
+            whereArgs: [user.userUUID],
+          );
+          debugPrint('User updated locally');
+        } else {
+          await txn.insert('Users', model);
+          debugPrint('User inserted locally');
+        }
+
+        // Members: solo insertar si no existe (ignora si ya está)
+        await txn.insert('Members', {
+          'userUUID': user.userUUID,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      });
     } catch (e) {
-      throw Exception("Could not save user locally");
+      throw Exception(e.toString());
     }
   }
+  
 
   @override
   Future<void> update(User user) {
@@ -123,8 +165,10 @@ class UserLocalRepo implements IUsersLocalRepo, IUserLocalRepo {
       if (result.isEmpty) {
         return null;
       }
+      debugPrint(result.toString());
 
       final rawRoles = result.first['roles'] as String?;
+      debugPrint('In db: Getting raw roles $rawRoles');
       final decoded = jsonDecode(rawRoles!) as List;
       final roles = decoded.cast<String>();
 

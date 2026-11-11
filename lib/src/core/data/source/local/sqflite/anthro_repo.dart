@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
 import 'package:salud_ulv_app/src/core/data/DTOs/anthro_dto.dart';
@@ -13,7 +14,7 @@ class AnthroLocalStorage implements IAnthropometricLocalRepo{
   // final CurrentUserSession currentUserSession = CurrentUserSession();
 
   @override
-  Future<void> save(Anthropometrics data) async {
+  Future<void> saveBasics(Anthropometrics data) async {
     try {
 
       final db = await _db;
@@ -22,9 +23,36 @@ class AnthroLocalStorage implements IAnthropometricLocalRepo{
       await db.insert('Anthropometrics', model.toMap());
       
     } catch (e) {
-      throw Exception("Error in saving data");
+      debugPrint(e.toString());
+      throw Exception("Error in saving data $e");
     }
   }
+
+
+
+  @override
+  Future<void> addAdvanced(String anthropometricID, Anthropometrics data) async {
+    try {
+
+      final db = await _db;
+      final model = AnthropometricsDTO.fromDomain(data);
+
+      await db.insert('Anthropometrics', model.toMap());
+
+
+      await db.update(
+        'Anthropometrics', 
+        {'isModified': 1},
+        where: 'anthropometricID = ?',
+        whereArgs: [anthropometricID]
+      );
+      
+    } catch (e) {
+      
+      throw Exception("Error in saving data $e");
+    }
+  }
+
 
 
   @override
@@ -44,7 +72,7 @@ class AnthroLocalStorage implements IAnthropometricLocalRepo{
       return result;
       
     } catch (e) {
-      throw Exception("Error while getting data");
+      throw Exception("Error while getting data $e");
     }
   }
 

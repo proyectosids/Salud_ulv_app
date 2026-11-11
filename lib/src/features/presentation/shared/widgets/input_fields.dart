@@ -43,7 +43,7 @@ class CustomTextFormField extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(spacing.radiusMd),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
       child: TextFormField(
         controller: controller,
@@ -254,7 +254,7 @@ class _OtpInputState extends State<OtpInput> {
         return Container(
           width: 48,
           height: 56,
-          decoration: BoxDecoration(boxShadow: context.shadows.smBoxShadow),
+          decoration: BoxDecoration(boxShadow: context.shadows.sm()),
 
           child: KeyboardListener(
             focusNode: FocusNode(skipTraversal: true),

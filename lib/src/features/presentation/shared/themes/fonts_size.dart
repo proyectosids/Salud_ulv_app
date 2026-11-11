@@ -23,8 +23,8 @@ class AppFonts extends ThemeExtension<AppFonts> {
     headline: 24,
     title: 20,
     body: 16,
-    caption: 12,
-    details: 10,
+    caption: 14,
+    details: 12,
   );
 
   @override

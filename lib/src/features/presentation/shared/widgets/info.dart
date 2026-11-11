@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 // import 'package:flutter/widgets.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 
@@ -44,25 +46,97 @@ class TextTile extends StatelessWidget {
   }
 }
 
+
+
+
+class CustomDivider extends StatelessWidget {
+  final Color? color;
+  final double? height;
+  final double thickness;
+  final double indent;
+  final double endIndent;
+
+  const CustomDivider({
+    super.key,
+    this.color,
+    this.height,
+    this.thickness = 2,
+    this.indent = 0,
+    this.endIndent = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Divider(
+      height: height ?? context.spacing.md,
+      thickness: thickness,
+      indent: indent,
+      endIndent: endIndent,
+      color: color ?? colors.border,
+    );
+  }
+}
+
+
+
+
+
 class CustomTextWidget extends StatelessWidget {
   final String label;
   final String? labelPrefix;
-  final double fontSize;
+  final String? labelSuffix;
+  final double? fontSize;
+  final double? prefixFontSize;
   final Color? color;
   final Color? backgroundColor;
-  final IconData? icon;
+  final FaIconData? icon;
   final double? iconSize;
   final double paddingSize;
   final TextAlign textAlign;
   final FontWeight fontWeight;
+  final FontWeight prefixFontWeight;
+
+  /// Line height multiplier (e.g. 1.2 = 120% of the font size).
+  final double? lineHeight;
+
+  /// Line height for the prefix. Defaults to [lineHeight].
+  final double? prefixLineHeight;
+
+  /// Extra space between words.
+  final double? wordSpacing;
+
+  /// Extra space between letters.
+  final double? letterSpacing;
+
+  /// true  -> prefix on top, label (+ suffix) below it.
+  /// false -> everything on one line.
+  final bool vertical;
+
+  /// true -> takes all the available width.
+  /// - horizontal: prefix goes to the left, label (+ suffix) to the right.
+  /// - vertical: the column fills the width, so [textAlign] is respected.
+  ///
+  /// Requires bounded width from the parent.
+  final bool stretch;
 
   const CustomTextWidget({
     super.key,
     required this.label,
     this.labelPrefix,
-    required this.fontSize,
-    this.textAlign = TextAlign.center,
+    this.labelSuffix,
+    this.fontSize,
+    this.prefixFontSize,
+    this.textAlign = TextAlign.left,
     this.fontWeight = FontWeight.w500,
+    this.prefixFontWeight = FontWeight.bold,
+    this.lineHeight = 1.4,
+    this.prefixLineHeight,
+    this.wordSpacing,
+    this.letterSpacing,
+    this.vertical = false,
+    this.stretch = false,
     this.color,
     this.backgroundColor,
     this.icon,
@@ -70,60 +144,179 @@ class CustomTextWidget extends StatelessWidget {
     this.paddingSize = 0,
   });
 
+  CrossAxisAlignment get _crossAxis {
+    switch (textAlign) {
+      case TextAlign.start:
+      case TextAlign.left:
+        return CrossAxisAlignment.start;
+      case TextAlign.end:
+      case TextAlign.right:
+        return CrossAxisAlignment.end;
+      default:
+        return CrossAxisAlignment.center;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textColor = color ?? colors.textPrimary;
+    final fontsize = context.fontsSize;
 
-    return Container(
-      padding: EdgeInsets.all(paddingSize),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.transparent,
-        borderRadius: BorderRadius.circular(context.spacing.radiusLg),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: iconSize ?? context.iconSize.md, color: textColor),
-            SizedBox(width: context.spacing.xs),
-          ],
+    final prefixStyle = TextStyle(
+      color: textColor,
+      fontSize: prefixFontSize ?? fontsize.body,
+      fontWeight: prefixFontWeight,
+      height: prefixLineHeight ?? lineHeight,
+      wordSpacing: wordSpacing,
+      letterSpacing: letterSpacing,
+    );
 
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (labelPrefix != null)
-                    TextSpan(
-                      text: labelPrefix,
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: fontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  TextSpan(
-                    text: label,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: fontSize,
-                      fontWeight: fontWeight,
-                    ),
-                  ),
-                ],
+    final valueStyle = TextStyle(
+      color: textColor,
+      fontSize: fontSize ?? fontsize.details,
+      fontWeight: fontWeight,
+      height: lineHeight,
+      wordSpacing: wordSpacing,
+      letterSpacing: letterSpacing,
+    );
+
+    // label + suffix (e.g. "25:02 min")
+    final valueSpan = TextSpan(
+      style: valueStyle,
+      children: [
+        TextSpan(text: label),
+        if (labelSuffix != null)
+          TextSpan(text: ' $labelSuffix'),
+      ],
+    );
+
+    Widget buildContent() {
+      // ---------- VERTICAL ----------
+      if (vertical) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: stretch
+              ? CrossAxisAlignment.stretch
+              : _crossAxis,
+          children: [
+            if (labelPrefix != null)
+              Text(
+                labelPrefix!,
+                style: prefixStyle,
+                textAlign: textAlign,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
+            Text.rich(
+              valueSpan,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               softWrap: true,
               textAlign: textAlign,
             ),
-          ),
+          ],
+        );
+      }
+
+      // ---------- HORIZONTAL + STRETCH ----------
+      // Prefix left, value right.
+      if (stretch) {
+        return Row(
+          mainAxisSize: MainAxisSize.max,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (labelPrefix != null)
+              Flexible(
+                child: Text(
+                  labelPrefix!,
+                  style: prefixStyle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            Flexible(
+              child: Text.rich(
+                valueSpan,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+              ),
+            ),
+          ],
+        );
+      }
+
+      // ---------- DEFAULT (INLINE) ----------
+      return Text.rich(
+        TextSpan(
+          children: [
+            if (labelPrefix != null)
+              TextSpan(
+                text: labelPrefix,
+                style: prefixStyle,
+              ),
+            TextSpan(
+              text: label,
+              style: valueStyle,
+            ),
+            if (labelSuffix != null)
+              TextSpan(
+                text: ' $labelSuffix',
+                style: valueStyle,
+              ),
+          ],
+        ),
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
+        softWrap: true,
+        textAlign: textAlign,
+      );
+    }
+
+    final content = buildContent();
+
+    return Container(
+      width: stretch ? double.infinity : null,
+      padding: EdgeInsets.all(paddingSize),
+      decoration: BoxDecoration(
+        color: backgroundColor ?? Colors.transparent,
+        borderRadius: BorderRadius.circular(
+          context.spacing.radiusLg,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: stretch
+            ? MainAxisSize.max
+            : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (icon != null) ...[
+            FaIcon(
+              icon,
+              size: iconSize ?? context.iconSize.md,
+              color: context.colors.onSecondary,
+            ),
+            SizedBox(width: context.spacing.md),
+          ],
+          if (stretch)
+            Expanded(child: content)
+          else
+            Flexible(child: content),
         ],
       ),
     );
   }
 }
+
+
+
+
+
+
+
+
 
 class GradientText extends StatelessWidget {
   const GradientText({

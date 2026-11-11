@@ -20,6 +20,10 @@ abstract class ILoginUseCase{ // check if change to type instead of string
   Future<void> execute(String input, String password);
 }
 
+abstract class ILoginGuestUseCase{ // check if change to type instead of string
+  Future<void> execute();
+}
+
 abstract class ISendOTPUseCase{
   Future<void> execute(String email);
 }

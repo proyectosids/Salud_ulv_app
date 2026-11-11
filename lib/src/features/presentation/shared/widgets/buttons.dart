@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
@@ -37,27 +39,39 @@ class SelectFieldButton extends StatelessWidget {
   }
 }
 
+
+
+
 class SimpleButton extends StatelessWidget {
   const SimpleButton({
     super.key,
     this.label,
     required this.onPressed,
     this.fontSize,
+    this.fontWeight = FontWeight.w500,
     this.color,
     this.borderColor,
     this.textColor,
     this.fullWidth = false,
     this.maxLines = 1,
     this.icon,
+    this.showShadow = true,
+    this.sameColorAsBorder = false,
   });
 
   final String? label;
   final VoidCallback onPressed;
   final double? fontSize;
+  final FontWeight fontWeight;
   final Color? color;
   final Color? borderColor;
   final Color? textColor;
   final IconData? icon;
+  final bool showShadow;
+
+  /// [TOGGLE] Si es true, el relleno y el borde usan el mismo color.
+  /// El color que se usa es: `color`, si no `borderColor`, si no el primario.
+  final bool sameColorAsBorder;
 
   /// Si es true, el botón toma todo el ancho disponible.
   /// Si es false, se ajusta al tamaño del texto (hug content).
@@ -68,8 +82,17 @@ class SimpleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final backgroundColor = color ?? colors.primary;
-    final foregroundColor = textColor ?? colors.foregroundFor(backgroundColor);
+
+    // Con el toggle activo, relleno y borde comparten un solo color.
+    final unifiedColor = color ?? borderColor ?? colors.tertiary;
+    final backgroundColor = sameColorAsBorder
+        ? unifiedColor
+        : (color ?? colors.tertiary);
+    final outlineColor = sameColorAsBorder
+        ? unifiedColor
+        : (borderColor ?? colors.border);
+
+    final foregroundColor = textColor ?? colors.textAlt;
 
     final button = Material(
       color: Colors.transparent,
@@ -84,8 +107,8 @@ class SimpleButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: backgroundColor,
             borderRadius: BorderRadius.circular(context.spacing.radiusLg),
-            border: Border.all(color: borderColor ?? colors.border),
-            boxShadow: context.shadows.smBoxShadow,
+            border: Border.all(color: outlineColor),
+            boxShadow: showShadow ? context.shadows.sm() : null,
           ),
           child: icon != null
               ? Icon(icon, size: context.iconSize.md, color: foregroundColor)
@@ -96,7 +119,7 @@ class SimpleButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: foregroundColor,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: fontWeight,
                     fontSize: fontSize ?? context.fontsSize.caption,
                   ),
                 ),
@@ -111,6 +134,10 @@ class SimpleButton extends StatelessWidget {
         : IntrinsicWidth(child: button);
   }
 }
+
+
+
+
 
 class IconTextTile extends StatelessWidget {
   const IconTextTile({
@@ -183,68 +210,79 @@ class IconTextTile extends StatelessWidget {
   }
 }
 
-class GridActionTile extends StatelessWidget {
-  const GridActionTile({
+
+
+
+
+
+
+/// (Replace your previous GlassContainer with this one.)
+class GlassContainer extends StatelessWidget {
+  final Widget? child;
+  final double? width;
+  final double? height;
+  final double blur;
+  final double borderRadius;
+  final EdgeInsetsGeometry padding;
+  final List<Color> colors;
+ 
+  const GlassContainer({
     super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
+    this.child,
+    this.width,
+    this.height,
+    this.blur = 20,
+    this.borderRadius = 24,
+    this.padding = const EdgeInsets.all(20),
+    this.colors = const [Color(0x4DFFFFFF), Color(0x1AFFFFFF)],
   });
-
-  final FaIconData icon;
-  final String label;
-  final VoidCallback onTap;
-
+ 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final spacing = context.spacing;
-    final shadows = context.shadows;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(spacing.radiusLg),
-        boxShadow: shadows.boxShadow,
-      ),
-      child: Material(
-        color: colors.primary,
-        borderRadius: BorderRadius.circular(spacing.radiusLg),
-
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(spacing.radiusLg),
+    final radius = BorderRadius.circular(borderRadius);
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            border: Border.all(
+              color: context.colors.border.withAlpha(70),
+              width: 1.2,
+            ),
+          ),
           child: Stack(
             children: [
-              // background icon, oversized and faded
-              Positioned(
-                right: -30,
-                bottom: -30,
-                child: FaIcon(
-                  icon,
-                  size: 150,
-                  color: colors.onPrimary.withValues(alpha: 0.2),
-                ),
-              ),
-
-              Padding(
-                padding: EdgeInsets.all(spacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    FaIcon(icon, color: colors.onPrimary, size: 40),
-                    SizedBox(height: spacing.sm),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        color: colors.onPrimary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+              // Diagonal sheen
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        stops: const [0.0, 0.45, 0.46, 1.0],
+                        colors: [
+    
+                          context.colors.primary.withAlpha(50),
+                          context.colors.primary.withAlpha(100),
+                          context.colors.primary.withAlpha(150),
+                          context.colors.primary.withAlpha(200),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
+              Padding(padding: padding, child: child),
             ],
           ),
         ),
@@ -252,6 +290,285 @@ class GridActionTile extends StatelessWidget {
     );
   }
 }
+ 
+
+
+
+
+
+ 
+
+class GridActionTile extends StatelessWidget {
+  const GridActionTile({
+    super.key,
+    required this.label,
+    this.labelPrefix,
+    this.icon,
+    this.image,
+    this.onTap,
+
+    // --- Texto ---
+    this.titleFontSize,
+    this.labelFontSize,
+    this.textColor,
+    this.titleFontWeight = FontWeight.bold,
+    this.labelFontWeight = FontWeight.w500,
+
+    // --- Estilo ---
+    this.glass = false,
+    this.useGradient = false,
+    this.gradientColors,
+    this.stops,
+    this.begin = Alignment.topCenter,
+    this.end = Alignment.bottomCenter,
+    this.color,
+    this.foregroundColor,
+
+    // --- Tamaño ---
+    this.height,
+    this.width,
+    this.imageHeight,
+  });
+
+  /// Título superior (labelPrefix).
+  final String? labelPrefix;
+
+  /// Descripción del tile.
+  final String label;
+
+  /// Icono pequeño junto al título y grande/difuminado de fondo.
+  final FaIconData? icon;
+
+  /// Imagen inferior.
+  final Widget? image;
+
+  final VoidCallback? onTap;
+
+  // --- Texto ---
+  final double? titleFontSize;
+  final double? labelFontSize;
+  final Color? textColor;
+  final FontWeight titleFontWeight;
+  final FontWeight labelFontWeight;
+
+  // --- Estilo ---
+  final bool glass;
+  final bool useGradient;
+  final List<Color>? gradientColors;
+  final List<double>? stops;
+  final AlignmentGeometry begin;
+  final AlignmentGeometry end;
+  final Color? color;
+  final Color? foregroundColor;
+
+  // --- Tamaño ---
+  final double? height;
+  final double? width;
+  final double? imageHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+    final radius = BorderRadius.circular(spacing.radiusLg);
+
+    final foreground =
+        foregroundColor ?? (glass ? colors.secondary : colors.onSecondary);
+
+    final baseColors = gradientColors ??
+        [
+          colors.primary,
+          colors.primary.withValues(alpha: 0.6),
+        ];
+
+    final content = InkWell(
+      onTap: onTap,
+      borderRadius: radius,
+      child: Stack(
+        children: [
+          // Icono de fondo.
+          if (icon != null)
+            Positioned(
+              right: -30,
+              top: -30,
+              child: FaIcon(
+                icon!,
+                size: context.iconSize.mega,
+                color: foreground.withValues(
+                  alpha: glass ? 0.15 : 0.2,
+                ),
+              ),
+            ),
+
+          Padding(
+            padding: EdgeInsets.all(spacing.md),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final bounded = constraints.hasBoundedHeight;
+
+                return Column(
+                  mainAxisSize:
+                      bounded ? MainAxisSize.max : MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Título y descripción.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: CustomTextWidget(
+                            label: label,
+                            labelPrefix: labelPrefix,
+                            vertical: true,
+                            fontSize: labelFontSize ??
+                                context.fonts.details,
+                            prefixFontSize: titleFontSize ??
+                                context.fonts.body,
+                            fontWeight: labelFontWeight,
+                            prefixFontWeight: titleFontWeight,
+                            color: textColor ?? context.colors.textPrimary,
+                          ),
+                        ),
+
+                        if (icon != null) ...[
+                          SizedBox(width: spacing.sm),
+                          FaIcon(
+                            icon!,
+                            color: foreground,
+                            size: 24,
+                          ),
+                        ],
+                      ],
+                    ),
+
+                    // Imagen inferior.
+                    if (image != null) ...[
+                      SizedBox(height: spacing.sm),
+
+                      if (bounded)
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight:
+                                    imageHeight ?? double.infinity,
+                              ),
+                              child: image!,
+                            ),
+                          ),
+                        )
+                      else
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: SizedBox(
+                            height: imageHeight ?? 140,
+                            child: image!,
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final Widget tile;
+
+    if (glass) {
+      tile = GlassContainer(
+        borderRadius: spacing.radiusLg,
+        padding: EdgeInsets.zero,
+        colors: useGradient
+            ? baseColors.map((c) => c.withValues(alpha: 0.35)).toList()
+            : [
+                (color ?? colors.primary).withValues(alpha: 0.45),
+                (color ?? colors.primary).withValues(alpha: 0.2),
+              ],
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: content,
+        ),
+      );
+    } else {
+      tile = Ink(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          color: useGradient ? null : (color ?? colors.onPrimary),
+          gradient: useGradient
+              ? LinearGradient(
+                  begin: begin,
+                  end: end,
+                  colors: baseColors,
+                  stops: stops,
+                )
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: content,
+        ),
+      );
+    }
+
+    return Container(
+      height: height,
+      width: width,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: tile,
+      ),
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------------
+// Ejemplo de uso
+// ---------------------------------------------------------------------
+//
+// GridActionTile(
+//   label: 'Ciclismo',
+//   icon: FontAwesomeIcons.personBiking,
+//   image: Image.asset('assets/images/bike-ride-transparent.png'),
+//   height: 220,
+//   useGradient: true,
+//   gradientColors: const [
+//     Color(0xFFDFF8E3),
+//     Color(0xFFF2A965),
+//   ],
+//   onTap: () {},
+// )
+//
+// Con cristal y sin gradiente:
+// GridActionTile(
+//   label: 'Correr',
+//   image: Image.asset('assets/images/jogging-transparent.png'),
+//   height: 220,
+//   glass: true,
+// )
+//
+// Solo icono (sin imagen):
+// GridActionTile(
+//   label: 'Pesas',
+//   icon: FontAwesomeIcons.dumbbell,
+//   height: 120,
+// )
+
+
+
+
+
+
+
 
 class CustomIconButton extends StatelessWidget {
   const CustomIconButton({

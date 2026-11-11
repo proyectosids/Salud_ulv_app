@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/token_storage.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/token_storage_repo.dart';
 
@@ -20,6 +21,7 @@ class AuthenticatedHeadersProvider {
 
   Future<Map<String, String>> json() async {
     final token = (await tokenStorage.getUserToken())?.trim();
+    debugPrint(token.toString());
     if (token == null || token.isEmpty) {
       throw const AuthenticationRequiredException();
     }

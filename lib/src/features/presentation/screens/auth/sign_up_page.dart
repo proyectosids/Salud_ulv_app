@@ -224,8 +224,8 @@ class _SignUpPageState extends State<_SignUpPage> {
 
   @override
   Widget build(BuildContext context) {
-    return GradientBackground(
-      colors: [
+    return BackgroundContainer(
+      gradientColors: [
         context.colors.tertiary,
         context.colors.secondary,
         // context.colors.primary,

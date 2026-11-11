@@ -12,7 +12,7 @@
 .swiftpm/
 migrate_working_dir/
 
-.env
+lib/docs
 
 # IntelliJ related
 *.iml
@@ -48,3 +48,5 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Widget Preview related
+.widget_preview/

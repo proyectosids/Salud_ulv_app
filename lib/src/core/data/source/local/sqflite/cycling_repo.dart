@@ -238,6 +238,9 @@ class CyclingRepo implements IExerciseLocalRepo {
 
 
 
+
+
+
 class CyclingSamplesRepo implements IActivitySampleRepo {
   Future<Database> get _db async => await AppDatabase.database;
   final _tableName = 'CyclingActivitySample';
@@ -260,6 +263,10 @@ class CyclingSamplesRepo implements IActivitySampleRepo {
       throw Exception("Error in saving data");
     }
   }
+
+
+
+
 
   @override
   Future<List<IActivitySample>?> getSamples(String activityID) async {

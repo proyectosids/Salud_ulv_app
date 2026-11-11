@@ -78,9 +78,9 @@ class _SignInPageState extends State<_SignInPage> {
 
   @override
   Widget build(BuildContext context) {
-    return GradientBackground(
+    return BackgroundContainer(
       stops: [0.5, 0.6],
-      colors: [
+      gradientColors: [
         context.colors.tertiary,
         context.colors.secondary,
         // context.colors.primary,

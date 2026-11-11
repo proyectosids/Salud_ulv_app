@@ -28,7 +28,9 @@ import 'package:salud_ulv_app/src/features/presentation/screens/auth/splash_page
 import 'package:salud_ulv_app/src/features/presentation/screens/main_wrapper.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:salud_ulv_app/src/features/services/exercise_permission_service.dart';
+import 'package:salud_ulv_app/src/features/services/loading_widgets_service.dart';
 import 'package:salud_ulv_app/src/features/services/map_tile_cache_service.dart';
+import 'package:salud_ulv_app/src/features/services/responsive_service.dart';
 
 import 'src/features/presentation/shared/themes/themes.dart';
 
@@ -102,10 +104,11 @@ void main() async {
   );
 }
 
+
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     final themeController = ThemeControllerScope.of(context);
@@ -118,16 +121,20 @@ class MyApp extends StatelessWidget {
         darkTheme: AppTheme.dark,
         themeMode: themeController.mode,
 
+        // AppSkeletonConfig envuelve a tu responsiveAppBuilder
+        builder: (context, child) => AppSkeletonConfig(
+          child: responsiveAppBuilder(context, child),
+        ),
+
         home: BlocConsumer<CheckAuthBloc, AuthState>(
           builder: (context, state) {
             return switch (state) {
               Authenticated() => const MainWrapper(),
               Unauthenticated() => const SplashPage(),
               AuthInitial() => const SizedBox.shrink(),
-              AuthState() => throw UnimplementedError(),
+              AuthState() => const SplashPage(),
             };
           },
-
           listener: (context, state) {
             if (state is! AuthInitial) {
               FlutterNativeSplash.remove();

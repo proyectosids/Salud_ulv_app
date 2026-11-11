@@ -16,6 +16,7 @@ class AnthroValueIndicator extends StatelessWidget {
     this.highColor,
     // this.normalColor,
     this.pWidth,
+    this.fontSize,
   });
 
   final String field;
@@ -25,6 +26,7 @@ class AnthroValueIndicator extends StatelessWidget {
   final Color? highColor;
   // final Color? normalColor;
   final double? pWidth;
+  final double? fontSize;
 
   AnthroStatus get _status {
     if (value < range.min) return AnthroStatus.low;
@@ -59,14 +61,15 @@ class AnthroValueIndicator extends StatelessWidget {
         color: colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusMd),
         border: Border.all(color: statusColor.withAlpha(150)),
-        boxShadow: context.shadows.smBoxShadow,
+        boxShadow: context.shadows.sm(),
       ),
+
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           CustomTextWidget(
             label: field,
-            fontSize: context.fontsSize.caption,
+            fontSize: fontSize ?? context.fontsSize.details,
             color: colors.textPrimary,
             fontWeight: FontWeight.w600,
           ),
@@ -76,7 +79,7 @@ class AnthroValueIndicator extends StatelessWidget {
               SizedBox(width: spacing.xs),
               CustomTextWidget(
                 label: value.toStringAsFixed(1),
-                fontSize: context.fontsSize.body,
+                fontSize: context.fontsSize.caption,
                 color: statusColor,
                 fontWeight: FontWeight.w600,
               ),
