@@ -2,7 +2,11 @@ import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 
 abstract class IAnthropometricLocalRepo {
   Future<void> saveBasics(Anthropometrics data);
-  Future<void> addAdvanced(String anthropometricID, Anthropometrics data);
+  // UC-005: se reemplaza `addAdvanced` (insertaba un registro NUEVO) por
+  // operaciones que actualizan el registro existente.
+  Future<Anthropometrics?> getById(String userUUID, String anthropometricID);
+  Future<bool> isUpdatable(String userUUID, String anthropometricID);
+  Future<void> updateAdvanced(String userUUID, String anthropometricID, Anthropometrics data);
   Future<Anthropometrics?> getRecent(String userUUID);
   Future<List<Anthropometrics>?> getAll(String userUUID);
   Future<List<Map<String, dynamic>>?> getByField(String userUUID, String field);

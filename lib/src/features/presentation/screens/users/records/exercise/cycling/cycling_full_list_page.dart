@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/cycling_repo.dart';
@@ -83,7 +82,10 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
         //   icon: Icon(Icons.arrow_back_ios_new, color: context.colors.primary),
         //   onPressed: () => Navigator.pop(context),
         // ),
-        title: Text("Historial", style: TextStyle(color: context.colors.textPrimary)),
+        title: Text(
+          "Historial",
+          style: TextStyle(color: context.colors.textPrimary),
+        ),
         centerTitle: true,
       ),
 
@@ -132,27 +134,33 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
                                     label: 'Semana',
                                     onTap: () =>
                                         context.read<ExerciseSummaryBloc>().add(
-                                          ExerciseGetSummary(SummaryPeriod.week),
+                                          ExerciseGetSummary(
+                                            SummaryPeriod.week,
+                                          ),
                                         ),
                                   ),
                                   TabItem(
                                     label: 'Mes',
                                     onTap: () =>
                                         context.read<ExerciseSummaryBloc>().add(
-                                          ExerciseGetSummary(SummaryPeriod.month),
+                                          ExerciseGetSummary(
+                                            SummaryPeriod.month,
+                                          ),
                                         ),
                                   ),
                                   TabItem(
                                     label: 'Año',
                                     onTap: () =>
                                         context.read<ExerciseSummaryBloc>().add(
-                                          ExerciseGetSummary(SummaryPeriod.year),
+                                          ExerciseGetSummary(
+                                            SummaryPeriod.year,
+                                          ),
                                         ),
                                   ),
                                 ],
                               ),
                               SizedBox(height: context.spacing.lg),
-                    
+
                               // Reacts to the bloc
                               BlocBuilder<ExerciseSummaryBloc, ExerciseState>(
                                 builder: (context, state) {
@@ -164,48 +172,108 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
                                       ),
                                     );
                                   }
-                    
+
                                   if (state is ExerciseSummaryLoaded) {
                                     final summary = state.summary;
-                                    if (summary == null){
-                                      return CustomTextWidget(label: 'Realiza ciclismo para ver tu progreso', fontSize: context.fontsSize.body);
+                                    if (summary == null) {
+                                      return CustomTextWidget(
+                                        label:
+                                            'Realiza ciclismo para ver tu progreso',
+                                        fontSize: context.fontsSize.body,
+                                      );
                                     }
-                                    
+
                                     // final steps = summary.metrics['Pasos'];
                                     final speed = summary.metrics['Velocidad'];
-                                    final duration = summary.metrics['Duración'];
-                                    final distance = summary.metrics['Distancia'];
-                                    final burnedCalories = summary.metrics['Calorias quemadas'];
-                                    final elevation = summary.metrics['Elevación'];
+                                    final duration =
+                                        summary.metrics['Duración'];
+                                    final distance =
+                                        summary.metrics['Distancia'];
+                                    final burnedCalories =
+                                        summary.metrics['Calorias quemadas'];
+                                    final elevation =
+                                        summary.metrics['Elevación'];
                                     final pace = summary.metrics['Ritmo'];
                                     // final cadence = summary.metrics['Pasos por minuto'];
                                     // final duration = summary.metrics['Duración']!.sum;
                                     // debugPrint(formatDuration(Duration(seconds: duration.toInt())));
 
-                                    debugPrint('${summary.startDate} ${summary.endDate}');
+                                    debugPrint(
+                                      '${summary.startDate} ${summary.endDate}',
+                                    );
                                     debugPrint('${summary.recordCount}');
-                                    
-                    
+
                                     return Column(
                                       children: [
-                                        CustomTextWidget(label: ' Periodo: ${formatDate(summary.startDate!)} - ${formatDate(summary.endDate!)}', fontSize: context.fontsSize.body, fontWeight: .w800,),
-                                        SizedBox(height: context.spacing.md,),
+                                        CustomTextWidget(
+                                          label:
+                                              ' Periodo: ${formatDate(summary.startDate!)} - ${formatDate(summary.endDate!)}',
+                                          fontSize: context.fontsSize.body,
+                                          fontWeight: .w800,
+                                        ),
+                                        SizedBox(height: context.spacing.md),
                                         // CustomTextWidget(label: '${summary.recordCount}', fontSize: context.fontsSize.body),
 
                                         // MetricSummaryCard(label: 'Pasos', metric: steps!, averageDecimals: 1,),
                                         // SizedBox(height: context.spacing.sm,),
-                                        MetricSummaryCard(label: 'Velocidad', metric: scaleMetric(speed!, 1/1000), averageDecimals: 1, titleSuffix: '(m/s)', totalDecimals: 1, maxDecimals: 1, minDecimals: 1,),
-                                        SizedBox(height: context.spacing.sm,),
-                                        DurationMetricCard(label: 'Duración', metric: duration!,),
-                                        SizedBox(height: context.spacing.sm,),
-                                        MetricSummaryCard(label: 'Distancia', metric: scaleMetric(distance!, 1/1000), averageDecimals: 1, titleSuffix: '(km)', totalDecimals: 1, maxDecimals: 1, minDecimals: 1,),
-                                        SizedBox(height: context.spacing.sm,),
-                                        MetricSummaryCard(label: 'Calorias quemadas', metric: burnedCalories!, titleSuffix: '(cal)', averageDecimals: 1, totalDecimals: 1, maxDecimals: 1, minDecimals: 1,),
-                                        SizedBox(height: context.spacing.sm,),
-                                        MetricSummaryCard(label: 'Elevación', metric: elevation!, titleSuffix: '(m)', averageDecimals: 1, totalDecimals: 1, maxDecimals: 1, minDecimals: 1,),
-                                        SizedBox(height: context.spacing.sm,),
-                                        MetricSummaryCard(label: 'Ritmo', metric: pace!, averageDecimals: 1, titleSuffix: '(min/kim)', totalDecimals: 1, maxDecimals: 1, minDecimals: 1,),
-                                        SizedBox(height: context.spacing.sm,),
+                                        MetricSummaryCard(
+                                          label: 'Velocidad',
+                                          metric: scaleMetric(speed!, 1 / 1000),
+                                          averageDecimals: 1,
+                                          titleSuffix: '(m/s)',
+                                          totalDecimals: 1,
+                                          maxDecimals: 1,
+                                          minDecimals: 1,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
+                                        DurationMetricCard(
+                                          label: 'Duración',
+                                          metric: duration!,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
+                                        MetricSummaryCard(
+                                          label: 'Distancia',
+                                          metric: scaleMetric(
+                                            distance!,
+                                            1 / 1000,
+                                          ),
+                                          averageDecimals: 1,
+                                          titleSuffix: '(km)',
+                                          totalDecimals: 1,
+                                          maxDecimals: 1,
+                                          minDecimals: 1,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
+                                        MetricSummaryCard(
+                                          label: 'Calorias quemadas',
+                                          metric: burnedCalories!,
+                                          titleSuffix: '(cal)',
+                                          averageDecimals: 1,
+                                          totalDecimals: 1,
+                                          maxDecimals: 1,
+                                          minDecimals: 1,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
+                                        MetricSummaryCard(
+                                          label: 'Elevación',
+                                          metric: elevation!,
+                                          titleSuffix: '(m)',
+                                          averageDecimals: 1,
+                                          totalDecimals: 1,
+                                          maxDecimals: 1,
+                                          minDecimals: 1,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
+                                        MetricSummaryCard(
+                                          label: 'Ritmo',
+                                          metric: pace!,
+                                          averageDecimals: 1,
+                                          titleSuffix: '(min/kim)',
+                                          totalDecimals: 1,
+                                          maxDecimals: 1,
+                                          minDecimals: 1,
+                                        ),
+                                        SizedBox(height: context.spacing.sm),
                                         // MetricSummaryCard(label: 'Pasos por minuto', metric: cadence!, averageDecimals: 1,),
                                         // SizedBox(height: context.spacing.sm,),
 
@@ -224,16 +292,14 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
                                       ],
                                     );
                                   }
-                    
+
                                   return const SizedBox.shrink();
                                 },
                               ),
                             ],
                           ),
                         ),
-                    
-                    
-                    
+
                         TabPage(
                           title: 'Historial',
                           child: BlocBuilder<ExerciseGetAllBLoc, ExerciseState>(
@@ -246,14 +312,18 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
                                   ),
                                 );
                               }
-                    
+
                               if (state is ExerciseListLoaded) {
                                 final cycles = state.data!.cast<Cycling>();
-                    
-                                if (cycles.isEmpty){
-                                  return CustomTextWidget(label: 'Realiza ciclismo para ver su historial', fontSize: context.fontsSize.body);
-                                }        
-                    
+
+                                if (cycles.isEmpty) {
+                                  return CustomTextWidget(
+                                    label:
+                                        'Realiza ciclismo para ver su historial',
+                                    fontSize: context.fontsSize.body,
+                                  );
+                                }
+
                                 return Column(
                                   children: [
                                     for (final cycle in cycles)
@@ -262,12 +332,12 @@ class _AllWalkRecordsPageState extends State<_AllWalkRecordsPage> {
                                           bottom: context.spacing.sm,
                                         ),
                                         // Replace with your own walk card
-                                        child: ActivityCard(activity: cycle,),
+                                        child: ActivityCard(activity: cycle),
                                       ),
                                   ],
                                 );
                               }
-                    
+
                               return const SizedBox.shrink();
                             },
                           ),

@@ -202,7 +202,7 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
             if (state is AnthroSaved) {
               CustomSnackBar.showSuccess(context, 'Registro guardado');
 
-              Navigator.pushReplacement(
+              Navigator.pop(
                 context,
                 MaterialPageRoute(builder: (context) => AnthroRecordsPage()),
               );

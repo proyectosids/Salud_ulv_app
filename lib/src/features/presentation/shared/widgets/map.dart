@@ -56,11 +56,10 @@ class MapTileSource {
 // ─────────────────────────────────────────────────────────
 
 final MapTileSource openStreetMapTileSource = MapTileSource(
-  urlTemplate:
-      'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_4wz7_1_1020994f2cbd211800ea7c9a',
-  maxNativeZoom: 20,
-  attribution: '© OpenStreetMap contributors, © CARTO',
-  attributionUrl: 'https://carto.com/attributions',
+  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  maxNativeZoom: 19,
+  attribution: '© OpenStreetMap contributors',
+  attributionUrl: 'https://www.openstreetmap.org/copyright',
 );
 
 const MapTileSource satelliteTileSource = MapTileSource(

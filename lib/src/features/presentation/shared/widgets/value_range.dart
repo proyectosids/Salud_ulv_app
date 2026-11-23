@@ -98,22 +98,22 @@ class ValueRangeIndicator extends StatelessWidget {
 
     return [
       RangeSegment(
-        label: '',
+        label: 'Bajo',
         color: appColors.low,
         end: min + step,
       ),
       RangeSegment(
-        label: '',
+        label: 'Normal',
         color: appColors.success,
         end: min + step * 2,
       ),
       RangeSegment(
-        label: '',
+        label: 'Alto',
         color: appColors.warning,
         end: min + step * 3,
       ),
       RangeSegment(
-        label: '',
+        label: 'Muy alto',
         color: appColors.danger,
       ),
     ];

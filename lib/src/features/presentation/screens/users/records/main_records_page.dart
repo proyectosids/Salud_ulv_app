@@ -31,9 +31,10 @@ class MainProgressPage extends StatelessWidget {
         body: Padding(
           padding: EdgeInsets.all(context.spacing.xs),
           child: CustomListView(
-            lines: 2,
+            lines: 1,
             orientation: .vertical,
             spacing: context.spacing.md,
+
             
 
             widgets: [
@@ -41,9 +42,10 @@ class MainProgressPage extends StatelessWidget {
                 // icon: FontAwesomeIcons.personWalking,
                 image: Image.asset('assets/images/hiking.png'),
                 label: 'Caminatas',
-                gradientColors: [context.colors.low.withAlpha(60), context.colors.primary,],
+                // gradientColors: [context.colors.low.withAlpha(60), context.colors.primary,],
                 useGradient: true,
-                imageHeight: 100,
+                // imageHeight: 150,
+                labelFontSize: context.fontsSize.headline,
                 // glass: true,
                 onTap: () {
                   Navigator.push(
@@ -53,11 +55,13 @@ class MainProgressPage extends StatelessWidget {
                 },
               ),
               GridActionTile(
-                image: Image.asset('assets/images/jogging.png'),
+                // image: Image.asset('assets/images/jogging.png'),
+                image: Image.asset('assets/images/persons/running_foot.webp',),
                 label: 'Running',
-                gradientColors: [context.colors.low.withAlpha(60), Colors.amber.withAlpha(150),],
+                // gradientColors: [context.colors.low.withAlpha(60), Colors.amber.withAlpha(150),],
                 useGradient: true,
-                imageHeight: 100,
+                // imageHeight: 150,
+                labelFontSize: context.fontsSize.headline,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => RunningRecordsPage()),
@@ -66,9 +70,10 @@ class MainProgressPage extends StatelessWidget {
               GridActionTile(
                 image: Image.asset('assets/images/bike-ride.png'),
                 label: 'Ciclismo',
-                gradientColors: [context.colors.low.withAlpha(60), Colors.orange,],
+                // gradientColors: [context.colors.low.withAlpha(60), Colors.orange,],
                 useGradient: true,
-                imageHeight: 100,
+                // imageHeight: 150,
+                labelFontSize: context.fontsSize.headline,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => CyclingRecordsPage()),
@@ -77,9 +82,11 @@ class MainProgressPage extends StatelessWidget {
               GridActionTile(
                 image: Image.asset('assets/images/personal-file.png'),
                 label: 'Antropometría',
-                gradientColors: [Colors.orange.withAlpha(50), Colors.orange.withAlpha(200),],
+                // icon: FontAwesomeIcons.personRunning,
+                // gradientColors: [Colors.orange.withAlpha(50), Colors.orange.withAlpha(200),],
                 useGradient: true,
-                imageHeight: 100,
+                // imageHeight: 150,
+                labelFontSize: context.fontsSize.headline,
                 onTap: () {
                   Navigator.push(
                     context,

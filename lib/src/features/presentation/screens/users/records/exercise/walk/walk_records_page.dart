@@ -1,39 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:flutter_svg/svg.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:latlong2/latlong.dart';
-// import 'package:path/path.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/sqflite/walk_repo.dart';
+import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
 import 'package:salud_ulv_app/src/core/models/exercise_samples.dart';
 import 'package:salud_ulv_app/src/core/models/exercises.dart';
 import 'package:salud_ulv_app/src/core/usecase/exercises/get_all_exercise.dart';
 import 'package:salud_ulv_app/src/core/usecase/exercises/get_all_samples.dart';
-import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
-import 'package:salud_ulv_app/src/core/data/source/local/sqflite/walk_repo.dart';
-// import 'package:salud_ulv_app/src/core/data/source/local/sqflite/walk_samples_repo.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_state.dart';
-import 'package:salud_ulv_app/src/features/presentation/screens/main_wrapper.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/exercise/empty_exercise_page.dart';
-import 'package:salud_ulv_app/src/features/presentation/screens/users/records/exercise/walk/walk_full_list_page.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/fomaters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/route_points.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/data_tiles.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_cards.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_metric_chart.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/exercise_list_widgets.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/expandable_sheet.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/graphs.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/listviews.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/progress_meter.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/svg_widget.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tabs_menu.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_map_card.dart';
 
+// UC-203 · PANTALLA "ACTIVIDAD" DE CAMINATAS (archivo reescrito)
+//
+// Qué cambió respecto a la versión anterior (mapa a pantalla completa con
+// hoja deslizable y pestañas):
+//  - Ahora sigue el mockup "Actividad": paginador de fecha y tres tarjetas
+//    en una lista vertical: Resumen, Ruta recorrida y Estadísticas.
+//  - Resumen y datos de la ruta salen del registro (Walk), por lo que se
+//    ven aunque la actividad no tenga muestras; mapa y gráfica sí las
+//    necesitan y muestran un aviso si faltan (antes el spinner no terminaba
+//    y se perdía el paginador).
+//  - El mapa en la tarjeta es de solo lectura (para no bloquear el scroll);
+//    al tocarlo abre un mapa interactivo a pantalla completa. Ese mapa ya
+//    aplica el estilo elegido (el botón de capas anterior no lo conectaba).
+//  - Las gráficas apiladas se sustituyeron por ActivityMetricChart (el
+//    usuario elige qué dato observar).
+//  - Se muestra la cadencia en la ruta (el flujo del UC la pide).
+//  - Los formateadores (km, tiempo, ritmo) y el aviso de sección ahora son
+//    compartidos con running y ciclismo (activity_formatters.dart).
+//  - Se conserva: carga de registros, paginador, petición de muestras por
+//    registro, filtrado de puntos GPS inválidos y la pantalla sin registros.
 class WalkRecordsPage extends StatelessWidget {
   const WalkRecordsPage({super.key});
 
@@ -70,28 +77,20 @@ class _WalkRecordsPage extends StatefulWidget {
 }
 
 class _WalkRecordsPageState extends State<_WalkRecordsPage> {
-  final _formKey = GlobalKey<FormState>();
+  /// Meta diaria de pasos del anillo de progreso (mismo valor de antes).
+  static const _stepsGoal = 10000;
 
-  final MapController _mapController = MapController();
-
-  // late List<Walk> records;
-  // late List<LatLng> latPoints;
   List<Walk> records = [];
-  List<LatLng> points = [];
   int? _index;
-  bool _satellite = false;
 
-  // late bool lenghtAvaliable = 0 > records.length - 1;
-
-  // late int _index = lenghtAvaliable ? 0 : records.length + 1;
-  // late int _index = records.length -1;
-  // bool _indexInitialized = false;
   bool get _hasPrevious => (_index ?? 0) > 0;
   bool get _hasNext => _index != null && _index! < records.length - 1;
 
   void _onWalksLoaded(List<Walk> list) {
     records = list;
-    _index ??= list.length - 1; // only set the first time
+    // Solo la primera vez se elige el más reciente; después se conserva y se
+    // asegura que siga dentro del rango si la lista cambió.
+    _index = (_index ?? list.length - 1).clamp(0, list.length - 1);
   }
 
   void _goPrevious() {
@@ -107,69 +106,31 @@ class _WalkRecordsPageState extends State<_WalkRecordsPage> {
   }
 
   void _requestSamplesForCurrent(String activityID) {
-    debugPrint('in sample event: activityID');
     context.read<ExerciseGetSamplesBLoc>().add(
       ExerciseGetSamplesEvent(activityID),
     );
   }
 
-  // void _onMapReady() {
-  //   if (points.isEmpty) return;
-  //   WidgetsBinding.instance.addPostFrameCallback((_) {
-  //     if (mounted) fitRouteToScreen(points, _mapController);
-  //   });
-  // }
-  void _onMapReady() {
-    if (points.isEmpty) return;
-    _mapController.move(points.first, 20);
-  }
-
   @override
   void initState() {
     super.initState();
-    context.read<ExerciseGetAllBLoc>().add((ExerciseGetAllEvent()));
-    // context.read<ExerciseGetSamplesBLoc>().add(
-    //   (ExerciseSamplesEvent(_activityID)),
-    // );
-    // context.read<AnthroGetAllBloc>().add(AnthroGetAllEvent());
-    // context.read<AnthroByFieldBloc>().add(AnthroGetByFieldEvent('weight'));
+    context.read<ExerciseGetAllBLoc>().add(ExerciseGetAllEvent());
   }
 
   @override
   Widget build(BuildContext context) {
-    // final startPoint = walk.routePoints.isNotEmpty
-    //     ? walk.routePoints.first
-    //     : null;
-    // final endPoint = walk.routePoints.isNotEmpty ? walk.routePoints.last : null;
-
     return Scaffold(
       backgroundColor: context.colors.background,
-
       appBar: AppBar(
-        // backgroundColor: context.colors.background,
-        // toolbarHeight: 80,
         elevation: 0,
-
-        // actions: [
-        //   CustomIconButton(
-        //     icon: Icons.library_books,
-        //     iconSize: context.iconSize.lg,
-        //     label: "Historial",
-        //     onPressed: () => Navigator.push(
-        //       context,
-        //       MaterialPageRoute(builder: (context) => AllWalkRecordsPage()),
-        //     ),
-        //   ),
-        // ],
-
-        title: CustomTextWidget(label: 'Caminatas', fontSize: context.fontsSize.headline, fontWeight: .w700,),
-        // centerTitle: true,
+        centerTitle: true,
+        title: CustomTextWidget(
+          label: 'Actividad',
+          fontSize: context.fontsSize.headline,
+          fontWeight: FontWeight.w800,
+        ),
       ),
-
       body: SafeArea(
-        top: true,
-        bottom: true,
-
         child: MultiBlocListener(
           listeners: [
             BlocListener<ExerciseGetAllBLoc, ExerciseState>(
@@ -187,7 +148,6 @@ class _WalkRecordsPageState extends State<_WalkRecordsPage> {
                 }
               },
             ),
-
             BlocListener<ExerciseGetSamplesBLoc, ExerciseState>(
               listener: (context, state) {
                 if (state is ExerciseError) {
@@ -197,374 +157,216 @@ class _WalkRecordsPageState extends State<_WalkRecordsPage> {
                 }
               },
             ),
-
-            // BlocListener<AnthroGetAllBloc, AnthroState>(
-            //   listener: (context, state) {
-
-            //     if(state is AnthroError){
-            //       ScaffoldMessenger.of(context).showSnackBar(
-            //         SnackBar(content: Text(state.message)));
-            //     }
-            //   }
-            // ),
-
-            // BlocListener<AnthroByFieldBloc, AnthroState>(
-            //   listener: (context, state) {
-            //     if(state is AnthroError){
-            //       ScaffoldMessenger.of(context).showSnackBar(
-            //         SnackBar(content: Text(state.message)));
-            //     }
-            //   }
-            // ),
           ],
+          child: BlocBuilder<ExerciseGetAllBLoc, ExerciseState>(
+            builder: (context, state) {
+              if (state is ExerciseLoading) {
+                return const Center(child: CircularProgressIndicator());
+              }
 
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.xxs),
-              child: BlocBuilder<ExerciseGetAllBLoc, ExerciseState>(
-                builder: (context, state) {
-                  debugPrint(state.toString());
-                  if (state is ExerciseLoading) {
-                    return const CircularProgressIndicator();
-                  }
-          
-                  if (state is ExerciseListLoaded &&
-                      state.data!.isEmpty != true &&
-                      state.data != null) {
-                    debugPrint(state.data.toString());
-                    records = state.data!.cast<Walk>();
-                    debugPrint(_index.toString());
-                    // _activityID = records[_index].activityID;
-                    // debugPrint('when loading list: $_activityID');
-          
-                    _onWalksLoaded(state.data!.cast<Walk>());
-                    final walk = records[_index!];
-          
-                    // if (records.isNotEmpty) {
-                    //   debugPrint('dentro de condicional');
-                    //   // _index = records.length - 1;
-                    //   // _indexInitialized = true;
-                    //   _requestSamplesForCurrent(_activityID!);
-                    // }
-          
-                    // final walk = records[_index];
-          
-                    return SingleChildScrollView(
-                      key: _formKey,
-                      child: BlocBuilder<ExerciseGetSamplesBLoc, ExerciseState>(
-                        builder: (context, state) {
-                          if (state is ExerciseSamplesLoaded &&
-                              !(state.data == null || state.data!.isEmpty)) {
-                            final data = state.data!
-                                .whereType<WalkActivitySample>()
-                                .toList();
-                                
-                            // debugPrint(data.first.activityID.toString());
-                                
-                            // Old versions could persist (0, 0) before the
-                            // first reliable GPS fix. Exclude invalid points so
-                            // the route is never stretched toward Africa.
-                            points = validRoutePoints(data);
-                                
-                            return Column(
-                              children: [
-                                RecordListPaginator(
-                                  title: formatDateWithWord(walk.registeredAt!),
-                                  subtitle:
-                                      'Registro ${_index! + 1} de ${records.length}',
-                                  hasPrevious: _hasPrevious,
-                                  hasNext: _hasNext,
-                                  onPrevious: _goPrevious,
-                                  onNext: _goNext,
-                                ),
-                                
-                                SizedBox(height: context.spacing.md),
-                                
-                                SizedBox(
-                                  height: 565,
-                                  child: Stack(
-                                    children: [
-                                      Positioned.fill(
-                                        child: points.isEmpty
-                                            ? ColoredBox(
-                                                color:
-                                                    context.colors.background,
-                                                child: Center(
-                                                  child: CustomTextWidget(
-                                                    label:
-                                                        'Esta actividad no contiene puntos GPS válidos',
-                                                    fontSize:
-                                                        context.fontsSize.body,
-                                                  ),
-                                                ),
-                                              )
-                                            : MapWidget(
-                                                key: ValueKey(walk.activityID),
-                                                startPoint: points.first,
-                                                endPoint: points.last,
-                                                routePoints: points,
-                                                mapController: _mapController,
-                                                mapReady: _onMapReady,
-                                                interactive: true,
-                                                
-                                                showCurrentLocation: false,
-                                              ),
-                                      ),
-                                
-                                      Positioned(
-                                        right: 3,
-                                        top: 3,
-                                        child: SimpleButton(
-                                          icon: Icons.layers,
-                                          onPressed: () => setState(() {
-                                            setState(() {
-                                              _satellite = !_satellite;
-                                            });
-                                          }),
-                                        ),
-                                      ),
-                                
-                                      ExpandableSheet(
-                                        maxSize: 1,
-                                        minSize: 0.18,
-                                        initialSize: 0.18,
-                                        padding: context.spacing.xxs,
-                                        child: Column(
-                                          children: [
-                                            TabbedContainer(
-                                              pages: [
-                                                TabPage(
-                                                  title: 'Resumen',
-                                                  child: Column(
-                                                    children: [
-                                                      CircularProgressMeter(
-                                                        amount: walk.steps!,
-                                                        goalAmount: 10000,
-                                                        label: 'Pasos',
-                                                      ),
-                                
-                                                      CustomListView(
-                                                        scrollable: true,
-                                                        runSpacing:
-                                                            context.spacing.xxs,
-                                                        spacing:
-                                                            context.spacing.md,
-                                                        // addContentPadding: true,
-                                                        orientation: .vertical,
-                                                        lines: 2,
-                                                        widgets: [
-                                                          GridDataTileTrasparent(
-                                                            icon:
-                                                                FontAwesomeIcons
-                                                                    .stopwatch,
-                                                            label: 'Duración',
-                                                            data: formatDuration(
-                                                              walk.duration!,
-                                                            ),
-                                                            // sufix: 'm'
-                                                          ),
-                                                          GridDataTileTrasparent(
-                                                            icon:
-                                                                FontAwesomeIcons
-                                                                    .ruler,
-                                                            label: 'Distancia',
-                                                            data: walk.distance!
-                                                                .toStringAsFixed(
-                                                                  1,
-                                                                ),
-                                                            sufix: 'm',
-                                                          ),
-                                                          GridDataTileTrasparent(
-                                                            icon:
-                                                                FontAwesomeIcons
-                                                                    .fire,
-                                                            label: 'Calorías',
-                                                            data: walk
-                                                                .caloriesBurned!
-                                                                .toStringAsFixed(
-                                                                  1,
-                                                                ),
-                                                            sufix: 'cal',
-                                                          ),
-                                                          GridDataTileTrasparent(
-                                                            icon:
-                                                                FontAwesomeIcons
-                                                                    .mountain,
-                                                            label:
-                                                                'Elevación ganada',
-                                                            data: walk
-                                                                .elevationGain!
-                                                                .toStringAsFixed(
-                                                                  1,
-                                                                ),
-                                                            sufix: 'm',
-                                                          ),
-                                                          GridDataTileTrasparent(
-                                                            icon: FontAwesomeIcons
-                                                                .personWalking,
-                                                            label:
-                                                                'Pasos por minuto',
-                                                            data: walk
-                                                                .avgCadence!
-                                                                .toStringAsFixed(
-                                                                  1,
-                                                                ),
-                                                            // sufix: '',
-                                                          ),
-                                                          GridDataTileTrasparent(
-                                                            icon:
-                                                                FontAwesomeIcons
-                                                                    .timeline,
-                                                            label: 'Ritmo',
-                                                            data: walk.avgPace!
-                                                                .toStringAsFixed(
-                                                                  1,
-                                                                ),
-                                                            sufix: 'min/km',
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                
-                                                TabPage(
-                                                  title: 'Estadísticas',
-                                                  child: Column(
-                                                    children: [
-                                                      CustomDataChart(
-                                                        grid: true,
-                                                        valueData: walk.steps!
-                                                            .toStringAsFixed(0),
-                                                        title: 'Pasos',
-                                                        type: .line,
-                                                        values: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.steps ?? 0,
-                                                            )
-                                                            .toList(),
-                                                        times: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.timestampMs ??
-                                                                  Duration.zero,
-                                                            )
-                                                            .toList(),
-                                                      ),
-                                                      SizedBox(
-                                                        height:
-                                                            context.spacing.lg,
-                                                      ),
-                                
-                                                      CustomDataChart(
-                                                        grid: true,
-                                                        valueData:
-                                                            '${walk.distance!.toStringAsFixed(0)} m',
-                                                        title: 'Distancia',
-                                                        // type: .line,
-                                                        values: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.distance ??
-                                                                  0,
-                                                            )
-                                                            .toList(),
-                                                        times: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.timestampMs ??
-                                                                  Duration.zero,
-                                                            )
-                                                            .toList(),
-                                                      ),
-                                                      SizedBox(
-                                                        height:
-                                                            context.spacing.lg,
-                                                      ),
-                                
-                                                      CustomDataChart(
-                                                        grid: true,
-                                                        valueData:
-                                                            '${walk.distance!.toStringAsFixed(1)} m',
-                                                        title: 'Elevación',
-                                                        // type: .line,
-                                                        values: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.elevation ??
-                                                                  0,
-                                                            )
-                                                            .toList(),
-                                                        times: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.timestampMs ??
-                                                                  Duration.zero,
-                                                            )
-                                                            .toList(),
-                                                      ),
-                                                      SizedBox(
-                                                        height:
-                                                            context.spacing.lg,
-                                                      ),
-                                
-                                                      CustomDataChart(
-                                                        grid: true,
-                                                        // inverted: true,
-                                                        valueData:
-                                                            '${walk.avgPace!.toStringAsFixed(1)} min/km',
-                                                        title: 'Ritmo',
-                                                        // type: .bar,
-                                                        values: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.pace ?? 0,
-                                                            )
-                                                            .toList(),
-                                                        times: data
-                                                            .map(
-                                                              (s) =>
-                                                                  s.timestampMs ??
-                                                                  Duration.zero,
-                                                            )
-                                                            .toList(),
-                                                      ),
-                                                      SizedBox(
-                                                        height:
-                                                            context.spacing.lg,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                // TabPage(
-                                                //   title: 'Algo mas',
-                                                //   child: Text('hi'),
-                                                // ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                                
-                            // return Text('hi inside');
-                          }
-                          return CircularProgressIndicator();
-                        },
-                      ),
-                    );
-                  }
-                  return const EmptyExercisePage();      },
-              ),
-            ),
+              if (state is ExerciseListLoaded) {
+                final data = state.data;
+                // Flujo alterno: sin registros se muestra la pantalla
+                // informativa (incluye "Agregue más registros para ver datos").
+                if (data == null || data.isEmpty) {
+                  return const EmptyExercisePage();
+                }
+
+                _onWalksLoaded(data.cast<Walk>());
+                return _buildContent(records[_index!]);
+              }
+
+              if (state is ExerciseError) {
+                return const EmptyExercisePage();
+              }
+
+              return const Center(child: CircularProgressIndicator());
+            },
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildContent(Walk walk) {
+    final spacing = context.spacing;
+    final registeredAt = walk.registeredAt ?? DateTime.now();
+    final duration = walk.duration ?? Duration.zero;
+    final steps = walk.steps ?? 0;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(spacing.md),
+      child: Column(
+        children: [
+          RecordListPaginator(
+            title: formatDateWithWord(registeredAt),
+            subtitle: formatTime(registeredAt),
+            amountItems: 'Registro ${_index! + 1} de ${records.length}',
+            hasPrevious: _hasPrevious,
+            hasNext: _hasNext,
+            onPrevious: _goPrevious,
+            onNext: _goNext,
+          ),
+          SizedBox(height: spacing.lg),
+
+          // ── Resumen ──────────────────────────────────────────────
+          ActivitySectionCard(
+            title: 'Resumen',
+            child: ActivitySummaryContent(
+              ringAmount: steps,
+              ringGoal: _stepsGoal,
+              ringLabel: 'Pasos',
+              headlineCaption: 'Has completado',
+              headline: '$steps pasos',
+              rows: [
+                (label: 'Tiempo', value: formatDurationLabel(duration)),
+                (label: 'Distancia', value: formatKilometers(walk.distance)),
+                (
+                  label: 'Calorías',
+                  value:
+                      '${(walk.caloriesBurned ?? 0).toStringAsFixed(1)} kcal',
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: spacing.lg),
+
+          // ── Ruta recorrida ───────────────────────────────────────
+          ActivitySectionCard(
+            title: 'Ruta recorrida',
+            child: Column(
+              children: [
+                BlocBuilder<ExerciseGetSamplesBLoc, ExerciseState>(
+                  builder: (context, samplesState) {
+                    if (samplesState is ExerciseSamplesLoaded) {
+                      // Registros antiguos pudieron guardar (0, 0) antes del
+                      // primer GPS válido: se descartan para que la ruta no
+                      // se estire hacia otro continente.
+                      final points = validRoutePoints(
+                        (samplesState.data ?? const <IActivitySample>[])
+                            .whereType<WalkActivitySample>()
+                            .toList(),
+                      );
+                      return RouteMapCard(
+                        key: ValueKey(walk.activityID),
+                        points: points,
+                      );
+                    }
+                    return ActivitySectionPlaceholder(
+                      isLoading:
+                          samplesState is ExerciseInitial ||
+                          samplesState is ExerciseLoading,
+                    );
+                  },
+                ),
+                SizedBox(height: spacing.md),
+                Divider(color: context.colors.border),
+                SizedBox(height: spacing.sm),
+                ActivityStatsGrid(
+                  stats: [
+                    (
+                      label: 'Distancia',
+                      value: formatKilometers(walk.distance),
+                    ),
+                    (label: 'Ritmo', value: formatPaceLabel(walk.avgPace)),
+                    (
+                      label: 'Cadencia',
+                      value:
+                          '${(walk.avgCadence ?? 0).toStringAsFixed(0)} pasos/min',
+                    ),
+                    (
+                      label: 'Desnivel',
+                      value:
+                          '${(walk.elevationGain ?? 0).toStringAsFixed(0)} m',
+                    ),
+                    (label: 'Tiempo', value: formatDurationLabel(duration)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: spacing.lg),
+
+          // ── Estadísticas ─────────────────────────────────────────
+          ActivitySectionCard(
+            title: 'Estadísticas',
+            child: BlocBuilder<ExerciseGetSamplesBLoc, ExerciseState>(
+              builder: (context, samplesState) {
+                if (samplesState is ExerciseSamplesLoaded) {
+                  final samples = (samplesState.data ?? const [])
+                      .whereType<WalkActivitySample>()
+                      .toList();
+                  if (samples.isEmpty) {
+                    return const ActivitySectionPlaceholder(isLoading: false);
+                  }
+                  return ActivityMetricChart(
+                    metrics: _chartMetrics(walk, samples),
+                  );
+                }
+                return ActivitySectionPlaceholder(
+                  isLoading:
+                      samplesState is ExerciseInitial ||
+                      samplesState is ExerciseLoading,
+                );
+              },
+            ),
+          ),
+          SizedBox(height: spacing.lg),
+        ],
+      ),
+    );
+  }
+
+  /// Datos que el usuario puede elegir para observar en la gráfica.
+  List<ActivityChartMetric> _chartMetrics(
+    Walk walk,
+    List<WalkActivitySample> data,
+  ) {
+    final times = data.map((s) => s.timestampMs).toList();
+
+    return [
+      ActivityChartMetric(
+        label: 'Pasos',
+        unit: 'pasos',
+        icon: Icons.directions_walk,
+        decimals: 0,
+        summaryValue: walk.steps?.toString(),
+        values: data.map((s) => s.steps?.toDouble()).toList(),
+        times: times,
+      ),
+      ActivityChartMetric(
+        label: 'Distancia',
+        unit: 'm',
+        icon: Icons.straighten,
+        summaryValue: formatKilometers(walk.distance),
+        values: data.map((s) => s.distance).toList(),
+        times: times,
+      ),
+      ActivityChartMetric(
+        label: 'Elevación',
+        unit: 'm',
+        icon: Icons.terrain,
+        summaryValue: '${(walk.elevationGain ?? 0).toStringAsFixed(1)} m',
+        values: data.map((s) => s.elevation).toList(),
+        times: times,
+      ),
+      ActivityChartMetric(
+        label: 'Ritmo',
+        unit: 'min/km',
+        icon: Icons.timeline,
+        summaryValue: formatPaceLabel(walk.avgPace),
+        values: data.map((s) => s.pace).toList(),
+        times: times,
+      ),
+      ActivityChartMetric(
+        label: 'Cadencia',
+        unit: 'pasos/s',
+        icon: Icons.bolt,
+        decimals: 2,
+        summaryValue: '${(walk.avgCadence ?? 0).toStringAsFixed(0)} pasos/min',
+        values: data.map((s) => s.cadence).toList(),
+        times: times,
+      ),
+    ];
   }
 }

@@ -110,6 +110,20 @@ class CustomListView extends StatelessWidget {
       );
     }
 
+    /// Vertical multi-line: a column of items.
+    Widget buildColumn(List<Widget> items) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: crossAxisAlignment,
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0) SizedBox(height: effectiveSpacing),
+            items[i],
+          ],
+        ],
+      );
+    }
+
     Widget content;
 
     if (lines <= 1) {
@@ -122,30 +136,65 @@ class CustomListView extends StatelessWidget {
         chunks.add(widgets.sublist(i, (i + perLine).clamp(0, widgets.length)));
       }
 
-      final lineWidgets = <Widget>[];
-      for (int i = 0; i < chunks.length; i++) {
-        // The controller is only used with a single line.
-        lineWidgets.add(buildSingleLine(chunks[i]));
-        if (i != chunks.length - 1) {
-          lineWidgets.add(
-            isHorizontal
-                ? SizedBox(height: effectiveRunSpacing)
-                : SizedBox(width: effectiveRunSpacing),
-          );
+      if (isHorizontal) {
+        final lineWidgets = <Widget>[];
+        for (int i = 0; i < chunks.length; i++) {
+          // The controller is only used with a single line.
+          lineWidgets.add(buildSingleLine(chunks[i]));
+          if (i != chunks.length - 1) {
+            lineWidgets.add(SizedBox(height: effectiveRunSpacing));
+          }
         }
-      }
 
-      content = isHorizontal
-          ? Column(
+        content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: crossAxisAlignment,
+          children: lineWidgets,
+        );
+      } else {
+        // Vertical: every column takes an equal share of the available
+        // width (Expanded), so the tiles fill the space and stay centered.
+        final columns = <Widget>[];
+        for (int i = 0; i < chunks.length; i++) {
+          columns.add(Expanded(child: buildColumn(chunks[i])));
+          if (i != chunks.length - 1) {
+            columns.add(SizedBox(width: effectiveRunSpacing));
+          }
+        }
+
+        // If the parent gives no width bound, Expanded can't work:
+        // fall back to a fixed width per column.
+        final row = LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.hasBoundedWidth) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: columns,
+              );
+            }
+
+            return Row(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: crossAxisAlignment,
-              children: lineWidgets,
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: crossAxisAlignment,
-              children: lineWidgets,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < chunks.length; i++) ...[
+                  if (i > 0) SizedBox(width: effectiveRunSpacing),
+                  SizedBox(width: width, child: buildColumn(chunks[i])),
+                ],
+              ],
             );
+          },
+        );
+
+        // Scroll the whole block as one so it never overflows.
+        content = scrollable
+            ? SingleChildScrollView(
+                controller: controller,
+                clipBehavior: Clip.hardEdge,
+                child: row,
+              )
+            : row;
+      }
     }
 
     return Padding(padding: padding, child: content);
@@ -162,6 +211,26 @@ class CustomListView extends StatelessWidget {
     }
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 class MembersList extends StatelessWidget {
   final List<User> members;

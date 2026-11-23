@@ -1,6 +1,7 @@
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/exercise_permission.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_tracking_bloc/exercise_tracking_bloc.dart';
+
 // import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_tracking_bloc/exercise_type.dart';
 
 abstract class ExerciseTrackingState {
@@ -29,6 +30,13 @@ class ActiveExerciseState extends ExerciseTrackingState {
   final double? distance;
   final int? steps;
   final double? speed;
+
+  // UC-203: calorías quemadas (kcal) y cadencia promedio (pasos/min). La
+  // cadencia es null en actividades sin pasos (ciclismo) y en los primeros
+  // segundos, cuando todavía no es un dato confiable.
+  final double? caloriesBurned;
+  final double? cadence;
+
   final Duration timeElapsed;
   final Coordinates? startLocation;
   final Coordinates? currentLocation;
@@ -38,6 +46,8 @@ class ActiveExerciseState extends ExerciseTrackingState {
     required this.timeElapsed,
     this.steps,
     this.speed,
+    this.caloriesBurned,
+    this.cadence,
     this.distance,
     this.startLocation,
     this.currentLocation,
@@ -50,6 +60,8 @@ class TrackingExercise extends ActiveExerciseState {
     required super.timeElapsed,
     super.steps,
     super.speed,
+    super.caloriesBurned,
+    super.cadence,
     super.distance,
     super.startLocation,
     super.currentLocation,
@@ -62,6 +74,8 @@ class ExercisePaused extends ActiveExerciseState {
     required super.timeElapsed,
     super.steps,
     super.speed,
+    super.caloriesBurned,
+    super.cadence,
     super.distance,
     super.startLocation,
     super.currentLocation,

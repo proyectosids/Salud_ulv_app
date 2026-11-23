@@ -99,6 +99,7 @@ flutter:
     - assets/icons/
     - assets/logos/
     - assets/images/
+    - assets/images/persons/
     - assets/videos/splash_video1.mp4
   #   - images/a_dot_ham.jpeg
 

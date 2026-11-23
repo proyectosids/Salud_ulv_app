@@ -83,44 +83,8 @@ class CustomDivider extends StatelessWidget {
 
 
 
+
 class CustomTextWidget extends StatelessWidget {
-  final String label;
-  final String? labelPrefix;
-  final String? labelSuffix;
-  final double? fontSize;
-  final double? prefixFontSize;
-  final Color? color;
-  final Color? backgroundColor;
-  final FaIconData? icon;
-  final double? iconSize;
-  final double paddingSize;
-  final TextAlign textAlign;
-  final FontWeight fontWeight;
-  final FontWeight prefixFontWeight;
-
-  /// Line height multiplier (e.g. 1.2 = 120% of the font size).
-  final double? lineHeight;
-
-  /// Line height for the prefix. Defaults to [lineHeight].
-  final double? prefixLineHeight;
-
-  /// Extra space between words.
-  final double? wordSpacing;
-
-  /// Extra space between letters.
-  final double? letterSpacing;
-
-  /// true  -> prefix on top, label (+ suffix) below it.
-  /// false -> everything on one line.
-  final bool vertical;
-
-  /// true -> takes all the available width.
-  /// - horizontal: prefix goes to the left, label (+ suffix) to the right.
-  /// - vertical: the column fills the width, so [textAlign] is respected.
-  ///
-  /// Requires bounded width from the parent.
-  final bool stretch;
-
   const CustomTextWidget({
     super.key,
     required this.label,
@@ -142,16 +106,44 @@ class CustomTextWidget extends StatelessWidget {
     this.icon,
     this.iconSize,
     this.paddingSize = 0,
+    this.underline = false,
   });
+
+  final String label;
+  final String? labelPrefix;
+  final String? labelSuffix;
+
+  final double? fontSize;
+  final double? prefixFontSize;
+  final TextAlign textAlign;
+  final FontWeight fontWeight;
+  final FontWeight prefixFontWeight;
+  final double lineHeight;
+  final double? prefixLineHeight;
+  final double? wordSpacing;
+  final double? letterSpacing;
+
+  final bool vertical;
+  final bool stretch;
+  final bool underline;
+
+  final Color? color;
+  final Color? backgroundColor;
+
+  final FaIconData? icon;
+  final double? iconSize;
+  final double paddingSize;
 
   CrossAxisAlignment get _crossAxis {
     switch (textAlign) {
       case TextAlign.start:
       case TextAlign.left:
         return CrossAxisAlignment.start;
+
       case TextAlign.end:
       case TextAlign.right:
         return CrossAxisAlignment.end;
+
       default:
         return CrossAxisAlignment.center;
     }
@@ -163,6 +155,10 @@ class CustomTextWidget extends StatelessWidget {
     final textColor = color ?? colors.textPrimary;
     final fontsize = context.fontsSize;
 
+    final decoration = underline
+        ? TextDecoration.underline
+        : TextDecoration.none;
+
     final prefixStyle = TextStyle(
       color: textColor,
       fontSize: prefixFontSize ?? fontsize.body,
@@ -170,6 +166,7 @@ class CustomTextWidget extends StatelessWidget {
       height: prefixLineHeight ?? lineHeight,
       wordSpacing: wordSpacing,
       letterSpacing: letterSpacing,
+      decoration: decoration,
     );
 
     final valueStyle = TextStyle(
@@ -179,9 +176,10 @@ class CustomTextWidget extends StatelessWidget {
       height: lineHeight,
       wordSpacing: wordSpacing,
       letterSpacing: letterSpacing,
+      decoration: decoration,
     );
 
-    // label + suffix (e.g. "25:02 min")
+    // Label + suffix (e.g. "25:02 min")
     final valueSpan = TextSpan(
       style: valueStyle,
       children: [
@@ -309,7 +307,6 @@ class CustomTextWidget extends StatelessWidget {
     );
   }
 }
-
 
 
 

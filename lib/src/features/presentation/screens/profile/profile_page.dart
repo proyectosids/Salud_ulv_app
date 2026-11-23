@@ -483,6 +483,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                             },
                           ),
                           // final spacing = context.spacing;
+                          SizedBox(height: context.spacing.sm),
 
                           IconTextTile(
                             icon: Icons.password,

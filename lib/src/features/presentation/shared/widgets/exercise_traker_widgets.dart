@@ -644,6 +644,26 @@ class TrackingSheetContent extends StatelessWidget {
       sufix: hasDistance ? 'km' : '',
     );
 
+    // UC-203: calorías para todas las actividades; cadencia solo si cuentan
+    // pasos (caminata y running; ciclismo no tiene sensor para medirla).
+    final caloriesTile = _TileData(
+      label: 'Calorías',
+      data: active?.caloriesBurned != null
+          ? active!.caloriesBurned!.round().toString()
+          : '--',
+      sufix: active?.caloriesBurned != null ? 'kcal' : '',
+    );
+
+    final cadenceTile = _TileData(
+      label: 'Cadencia',
+      data: active?.cadence != null
+          ? active!.cadence!.round().toString()
+          : '--',
+      // 'ppm' = pasos por minuto; abreviado para que quepa junto al valor
+      // en media pantalla (la etiqueta "Cadencia" da el contexto).
+      sufix: active?.cadence != null ? 'ppm' : '',
+    );
+
     switch (state.selectedType) {
       case ExerciseType.walk:
         return [
@@ -652,6 +672,8 @@ class TrackingSheetContent extends StatelessWidget {
             label: 'Pasos',
             data: active?.steps != null ? '${active!.steps}' : '--',
           ),
+          caloriesTile,
+          cadenceTile,
         ];
 
       case ExerciseType.running:
@@ -663,6 +685,8 @@ class TrackingSheetContent extends StatelessWidget {
             data: pace,
             sufix: pace == '--:--' ? '' : 'min/km',
           ),
+          caloriesTile,
+          cadenceTile,
         ];
 
       case ExerciseType.cycling:
@@ -674,6 +698,7 @@ class TrackingSheetContent extends StatelessWidget {
             data: speed,
             sufix: speed == '--' ? '' : 'km/h',
           ),
+          caloriesTile,
         ];
     }
   }
@@ -745,18 +770,24 @@ class TrackingSheetContent extends StatelessWidget {
             SizedBox(height: spacing.md),
 
             // ---------- EXPANDED: stats dinámicos ----------
-            Row(
-              children: [
-                for (final tile in stats)
-                  Expanded(
-                    child: GridDataTileTrasparent(
-                      data: tile.data,
-                      sufix: tile.sufix,
-                      label: tile.label,
+            // UC-203: cuadrícula de 2 columnas (antes una sola fila de 2
+            // tarjetas) para que quepan también calorías y cadencia.
+            for (var i = 0; i < stats.length; i += 2)
+              Row(
+                children: [
+                  for (var j = i; j < i + 2; j++)
+                    Expanded(
+                      child: j < stats.length
+                          ? GridDataTileTrasparent(
+                              data: stats[j].data,
+                              sufix: stats[j].sufix,
+                              label: stats[j].label,
+                            )
+                          // Hueco para que una tarjeta sola no se estire.
+                          : const SizedBox.shrink(),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              ),
 
             // ---------- EXPANDED: save / discard (only when paused) ----------
             if (isPaused) ...[

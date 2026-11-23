@@ -296,9 +296,7 @@ class GlassContainer extends StatelessWidget {
 
 
 
- 
-
-class GridActionTile extends StatelessWidget {
+ class GridActionTile extends StatelessWidget {
   const GridActionTile({
     super.key,
     required this.label,
@@ -328,18 +326,21 @@ class GridActionTile extends StatelessWidget {
     this.height,
     this.width,
     this.imageHeight,
+
+    // --- Imagen ---
+    this.imageAsBackground = true,
   });
 
-  /// Título superior (labelPrefix).
+  /// Título (labelPrefix). Si es null, [label] se usa como título.
   final String? labelPrefix;
 
   /// Descripción del tile.
   final String label;
 
-  /// Icono pequeño junto al título y grande/difuminado de fondo.
+  /// Icono grande y difuminado de fondo.
   final FaIconData? icon;
 
-  /// Imagen inferior.
+  /// Imagen del tile.
   final Widget? image;
 
   final VoidCallback? onTap;
@@ -362,15 +363,30 @@ class GridActionTile extends StatelessWidget {
   final Color? foregroundColor;
 
   // --- Tamaño ---
+  /// Alto fijo. Si es null, se adapta al espacio disponible; si el padre
+  /// no da alto acotado, el tile se vuelve cuadrado según su ancho.
   final double? height;
+
+  /// Ancho fijo. Si es null, toma el ancho que da el padre.
   final double? width;
+
+  /// Alto máximo de la imagen en modo ilustración
+  /// (solo se usa cuando [imageAsBackground] es false).
   final double? imageHeight;
+
+  // --- Imagen ---
+  /// true  → la imagen cubre TODO el tile como fondo (fotos).
+  /// false → la imagen se centra con [imageHeight] (ilustraciones).
+  final bool imageAsBackground;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final spacing = context.spacing;
     final radius = BorderRadius.circular(spacing.radiusLg);
+
+    final hasImage = image != null;
+    final isPhotoBackground = hasImage && imageAsBackground;
 
     final foreground =
         foregroundColor ?? (glass ? colors.secondary : colors.onSecondary);
@@ -381,99 +397,116 @@ class GridActionTile extends StatelessWidget {
           colors.primary.withValues(alpha: 0.6),
         ];
 
-    final content = InkWell(
-      onTap: onTap,
-      borderRadius: radius,
-      child: Stack(
-        children: [
-          // Icono de fondo.
-          if (icon != null)
-            Positioned(
-              right: -30,
-              top: -30,
-              child: FaIcon(
-                icon!,
-                size: context.iconSize.mega,
-                color: foreground.withValues(
-                  alpha: glass ? 0.15 : 0.2,
+    // Sobre una foto el texto va en blanco; en los demás casos usa el
+    // color normal.
+    final resolvedTextColor = textColor ??
+        (isPhotoBackground ? Colors.white : colors.textPrimary);
+
+    final hasPrefix = labelPrefix != null && labelPrefix!.trim().isNotEmpty;
+
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        // ---------- Fondo: imagen ----------
+        if (hasImage)
+          Positioned.fill(
+            child: imageAsBackground
+                // Cubre todo el tile (cover), sin deformarse y sin
+                // depender del tamaño original de la imagen.
+                ? SizedBox.expand(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.hardEdge,
+                      child: image!,
+                    ),
+                  )
+                // Modo ilustración: centrada con alto máximo.
+                : Align(
+                    alignment: Alignment.center,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: spacing.md),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: imageHeight ?? double.infinity,
+                        ),
+                        child: image!,
+                      ),
+                    ),
+                  ),
+          ),
+
+        // ---------- Fondo: icono grande ----------
+        if (icon != null)
+          Positioned(
+            right: -30,
+            top: -30,
+            child: FaIcon(
+              icon!,
+              size: context.iconSize.mega,
+              color: foreground.withValues(
+                alpha: glass ? 0.15 : 0.2,
+              ),
+            ),
+          ),
+
+        // ---------- Degradado oscuro para legibilidad sobre foto ----------
+        if (isPhotoBackground)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.65),
+                    ],
+                    stops: const [0.4, 1.0],
+                  ),
                 ),
               ),
             ),
+          ),
 
-          Padding(
-            padding: EdgeInsets.all(spacing.md),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final bounded = constraints.hasBoundedHeight;
-
-                return Column(
-                  mainAxisSize:
-                      bounded ? MainAxisSize.max : MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Título y descripción.
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: CustomTextWidget(
-                            label: label,
-                            labelPrefix: labelPrefix,
-                            vertical: true,
-                            fontSize: labelFontSize ??
-                                context.fonts.details,
-                            prefixFontSize: titleFontSize ??
-                                context.fonts.body,
-                            fontWeight: labelFontWeight,
-                            prefixFontWeight: titleFontWeight,
-                            color: textColor ?? context.colors.textPrimary,
-                          ),
-                        ),
-
-                        if (icon != null) ...[
-                          SizedBox(width: spacing.sm),
-                          FaIcon(
-                            icon!,
-                            color: foreground,
-                            size: 24,
-                          ),
-                        ],
-                      ],
-                    ),
-
-                    // Imagen inferior.
-                    if (image != null) ...[
-                      SizedBox(height: spacing.sm),
-
-                      if (bounded)
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight:
-                                    imageHeight ?? double.infinity,
-                              ),
-                              child: image!,
-                            ),
-                          ),
-                        )
-                      else
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: SizedBox(
-                            height: imageHeight ?? 140,
-                            child: image!,
-                          ),
-                        ),
-                    ],
-                  ],
-                );
-              },
+        // ---------- Título y descripción (esquina inferior izquierda) ----------
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: Padding(
+              padding: EdgeInsets.all(spacing.md),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: CustomTextWidget(
+                  // Si no hay título, la descripción pasa a ser el título.
+                  label: hasPrefix ? label : '',
+                  labelPrefix: hasPrefix ? labelPrefix : label,
+                  vertical: true,
+                  fontSize: labelFontSize ?? context.fonts.details,
+                  prefixFontSize: titleFontSize ?? context.fonts.body,
+                  fontWeight: labelFontWeight,
+                  prefixFontWeight: titleFontWeight,
+                  color: resolvedTextColor,
+                ),
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+
+        // ---------- Capa de toque (encima de todo para ver el splash) ----------
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: radius,
+            ),
+          ),
+        ),
+      ],
     );
 
     final Widget tile;
@@ -488,14 +521,10 @@ class GridActionTile extends StatelessWidget {
                 (color ?? colors.primary).withValues(alpha: 0.45),
                 (color ?? colors.primary).withValues(alpha: 0.2),
               ],
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          child: content,
-        ),
+        child: content,
       );
     } else {
-      tile = Ink(
+      tile = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
           color: useGradient ? null : (color ?? colors.onPrimary),
@@ -508,29 +537,38 @@ class GridActionTile extends StatelessWidget {
                 )
               : null,
         ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          child: content,
-        ),
+        child: content,
       );
     }
 
-    return Container(
-      height: height,
-      width: width,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: tile,
-      ),
+    // LayoutBuilder evita los errores "has no size" / "unbounded":
+    // - Sin alto acotado y sin [height]: el tile es cuadrado según su ancho.
+    // - Sin ancho acotado y sin [width]: usa un ancho de respaldo.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double? resolvedWidth = width ??
+            (constraints.hasBoundedWidth ? null : 160.0);
+
+        final double effectiveWidth = resolvedWidth ??
+            (constraints.hasBoundedWidth ? constraints.maxWidth : 160.0);
+
+        double? resolvedHeight = height;
+        if (resolvedHeight == null && !constraints.hasBoundedHeight) {
+          resolvedHeight = effectiveWidth;
+        }
+
+        return SizedBox(
+          height: resolvedHeight,
+          width: resolvedWidth,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: tile,
+          ),
+        );
+      },
     );
   }
 }
-
-
 // ---------------------------------------------------------------------
 // Ejemplo de uso
 // ---------------------------------------------------------------------

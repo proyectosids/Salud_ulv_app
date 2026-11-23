@@ -17,6 +17,10 @@ class CircularProgressMeter extends StatelessWidget {
   /// Decimales a mostrar cuando el valor es double. Ignorado si es int.
   final int decimals;
 
+  /// UC-203: color del arco de progreso. Si es null se usa `colors.primary`
+  /// (comportamiento anterior), por lo que los usos existentes no cambian.
+  final Color? progressColor;
+
   const CircularProgressMeter({
     super.key,
     required this.amount,
@@ -26,6 +30,7 @@ class CircularProgressMeter extends StatelessWidget {
     this.strokeWidth = 14,
     this.label,
     this.decimals = 1,
+    this.progressColor,
   });
 
   double get _progress {
@@ -84,9 +89,9 @@ class CircularProgressMeter extends StatelessWidget {
                 progress: _progress,
                 strokeWidth: safeStrokeWidth,
                 gradientColors: [
-                  colors.primary,
-                  colors.primary,
-                  colors.primary,
+                  progressColor ?? colors.primary,
+                  progressColor ?? colors.primary,
+                  progressColor ?? colors.primary,
                 ],
               ),
             ),

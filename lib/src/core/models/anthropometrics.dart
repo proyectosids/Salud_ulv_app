@@ -40,6 +40,23 @@ const Map<String, ({num min, num max})> basicAnthroRanges = {
 };
 
 
+
+// UC-005 · MODELO
+// Rangos permitidos para los datos antropométricos avanzados.
+// Se mantienen los mismos límites que usaba la pantalla anterior
+// (register_anthro_page.dart). Se declaran en un archivo nuevo para no
+// modificar anthropometrics.dart (donde vive `basicAnthroRanges`).
+//
+// Altura, peso e IMC NO van aquí: ya son parte de `basicAnthroRanges`.
+ 
+const Map<String, ({num max, num min})> advancedAnthroRanges = {
+  'SMM': (min: 20, max: 50), // Masa músculo esquelética (kg)
+  'MasaGrasa': (min: 0, max: 15), // Masa de grasa (kg)
+  'PorcentajeGrasa': (min: 5, max: 40), // % de grasa corporal
+  'ICC': (min: 0.5, max: 1.5), // Índice cintura-cadera
+};
+
+
 class AnthroMetric {
   const AnthroMetric({
     required this.key,

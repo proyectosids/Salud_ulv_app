@@ -15,8 +15,14 @@ import 'package:salud_ulv_app/src/core/services/motion_tracking/location_track_f
 import 'package:salud_ulv_app/src/core/services/motion_tracking/step_fusion_tracker.dart';
 import 'package:uuid/uuid.dart';
 
+// UC-203: ahora también implementa IStepTrackable para exponer los pasos que
+// ya contaba (antes privados) y así mostrar pasos y cadencia en vivo.
 class RunningActivityUsecase
-    implements IExerciseTrackUseCase, ISpeedTrackable, ILocationTrackable {
+    implements
+        IExerciseTrackUseCase,
+        ISpeedTrackable,
+        IStepTrackable,
+        ILocationTrackable {
   final IExerciseLocalRepo exerciseLocalRepo;
   final IActivitySampleRepo aerobicSampleRepo;
   final ICurrentUserSession currentUserSession;
@@ -100,6 +106,10 @@ class RunningActivityUsecase
       met: _runningMet.toDouble(),
     );
   }
+
+  /// UC-203: pasos contados en la actividad en curso.
+  @override
+  int? get steps => _steps;
 
   /// Velocidad instantánea en m/s (GPS).
   @override

@@ -36,6 +36,7 @@ lib/docs
 /coverage/
 
 .env
+CLAUDE.md
 privacy_policy_saludULV.html
 
 # Symbolication related

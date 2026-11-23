@@ -95,10 +95,7 @@ class SkeletonCard extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Bone.text(words: 2),
-                  Bone.text(words: 4),
-                ],
+                children: [Bone.text(words: 2), Bone.text(words: 4)],
               ),
             ),
             const SizedBox(width: 12),

@@ -968,13 +968,13 @@ List<NavigationEntry> tabsForRole(UserRole role) {
           ),
         ),
 
-        RoleTab(
-          page: const AdminHomePage(),
-          defaultIcon: Icons.home_outlined,
-          filledIcon: Icons.home_filled,
-          label: 'Inicio',
-          placement: NavItemPlacement.start,
-        ),
+        // RoleTab(
+        //   page: const AdminHomePage(),
+        //   defaultIcon: Icons.home_outlined,
+        //   filledIcon: Icons.home_filled,
+        //   label: 'Inicio',
+        //   placement: NavItemPlacement.start,
+        // ),
 
         RoleTab(
           page: const MainAnthroAdminPage(),

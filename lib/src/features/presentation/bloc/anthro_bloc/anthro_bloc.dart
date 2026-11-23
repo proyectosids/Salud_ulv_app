@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:salud_ulv_app/src/core/models/anthropometrics_comparison.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/anthropometric_usecase.dart';
 // import 'package:salud_ulv_app/src/core/usecase/anthropometrics/get_bycode_admin_usecase.dart';
 import 'package:salud_ulv_app/src/core/usecase/anthropometrics/get_byfield_usecase.dart';
@@ -24,22 +25,54 @@ class SaveBasicAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   }
 }
 
+
+
+// UC-005: antes llamaba a saveBasics (creaba un registro nuevo). Ahora
+// actualiza el registro existente; `event.data.anthropometricID` lo identifica.
 class SaveAdvancedAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   final ISaveAnthroUseCase saveAnthroUsecase;
 
   SaveAdvancedAnthroBloc({required this.saveAnthroUsecase})
     : super(AnthroInitial()) {
     on<SaveAnthroEvent>((event, emit) async {
+      // Evita un segundo guardado mientras el primero está en curso
+      if (state is AnthroLoading) return;
+
       try {
         emit(AnthroLoading());
-        await saveAnthroUsecase.saveBasics(event.data);
+        await saveAnthroUsecase.saveAdvanced(event.data);
         emit(AnthroSaved());
       } catch (e) {
-        emit(AnthroError("Couldn't save data"));
+        // Flujo alterno: el registro no se modificó
+        debugPrint('${e.runtimeType}: $e');
+        emit(AnthroError(e.toString()));
       }
     });
   }
 }
+
+// UC-005: decide si se muestra la opción "agregar más datos antropométricos"
+class CheckUpdatableAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
+  final ISaveAnthroUseCase saveAnthroUsecase;
+
+  CheckUpdatableAnthroBloc({required this.saveAnthroUsecase})
+    : super(AnthroInitial()) {
+    on<AnthroCheckUpdatableEvent>((event, emit) async {
+      try {
+        final canUpdate = await saveAnthroUsecase.canUpdateAdvanced(
+          event.anthropometricID,
+        );
+        emit(AnthroUpdatableChecked(canUpdate));
+      } catch (e) {
+        debugPrint('${e.runtimeType}: $e');
+        emit(AnthroUpdatableChecked(false)); // ante error, no se ofrece
+      }
+    });
+  }
+}
+
+
+
 
 class GetAnthroRecentBloc extends Bloc<AnthroEvent, AnthroState> {
   final IGetRecentAnthroUseCase getRecentAnthroUsecase;
@@ -108,7 +141,7 @@ class GetAnthroByFieldBloc extends Bloc<AnthroEvent, AnthroState> {
 }
 
 class EvalRecentAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
-  final ICheckRecentAnthroUseCase checkRecentAnthroUseCase;
+  final ICheckAnthroUseCase checkRecentAnthroUseCase;
 
   EvalRecentAnthroBloc({required this.checkRecentAnthroUseCase})
     : super(AnthroInitial()) {
@@ -116,15 +149,50 @@ class EvalRecentAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
       try {
         emit(AnthroLoading());
         final (anthroRanges, anthroAlerts) = await checkRecentAnthroUseCase
-            .execute();
+            .execute(event.anthropometricID);
         debugPrint('ranges');
         debugPrint(anthroRanges.toString());
         debugPrint('alerts');
         debugPrint(anthroAlerts.toString());
+
+        if(anthroRanges == null || anthroAlerts == null){
+          emit(AnthroError('Error en la evaluación de datos'));
+          return;
+        }
         emit(AnthroEvaluated(anthroRanges, anthroAlerts));
       } catch (e) {
         debugPrint('${e.runtimeType}: $e');
         emit(AnthroError("Couldn't not evaluate data"));
+      }
+    });
+  }
+}
+
+// UC-303: compara dos registros antropométricos.
+// Estados: AnthroLoading → AnthroCompared (éxito) | AnthroError (fallo: no se
+// compara nada).
+class CompareAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
+  final ICompareAnthroUseCase compareAnthroUsecase;
+
+  CompareAnthroBloc({required this.compareAnthroUsecase})
+    : super(AnthroInitial()) {
+    on<AnthroCompareEvent>((event, emit) async {
+      // Evita una segunda comparación mientras la primera está en curso
+      if (state is AnthroLoading) return;
+
+      try {
+        emit(AnthroLoading());
+        final comparison = await compareAnthroUsecase.execute(
+          event.firstAnthropometricID,
+          event.secondAnthropometricID,
+        );
+        emit(AnthroCompared(comparison));
+      } on AnthroComparisonException catch (e) {
+        // Error de negocio: el mensaje ya está listo para el usuario
+        emit(AnthroError(e.message));
+      } catch (e) {
+        debugPrint('${e.runtimeType}: $e');
+        emit(AnthroError('No se pudieron comparar los registros'));
       }
     });
   }

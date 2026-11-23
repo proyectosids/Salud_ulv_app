@@ -30,28 +30,93 @@ class AnthroLocalStorage implements IAnthropometricLocalRepo{
 
 
 
+  
+  // UC-005 ─────────────────────────────────────────────────
+  // Condición que define "registro actualizable" (regla: solo UNA vez):
+  //  - isModified = 0          → nunca se ha actualizado
+  //  - columnas avanzadas NULL → protege registros creados con el flujo
+  //                              antiguo que ya traen datos avanzados.
+  static const _updatableWhere =
+      'anthropometricID = ? AND userUUID = ? AND isModified = 0 '
+      'AND COALESCE(smm, 0) = 0 AND COALESCE(fatMass, 0) = 0 '
+      'AND COALESCE(bodyFatPercentage, 0) = 0 AND COALESCE(whr, 0) = 0';
+
   @override
-  Future<void> addAdvanced(String anthropometricID, Anthropometrics data) async {
+  Future<Anthropometrics?> getById(String userUUID, String anthropometricID) async {
     try {
-
       final db = await _db;
-      final model = AnthropometricsDTO.fromDomain(data);
-
-      await db.insert('Anthropometrics', model.toMap());
-
-
-      await db.update(
-        'Anthropometrics', 
-        {'isModified': 1},
-        where: 'anthropometricID = ?',
-        whereArgs: [anthropometricID]
+      final rows = await db.query(
+        'Anthropometrics',
+        where: 'anthropometricID = ? AND userUUID = ?',
+        whereArgs: [anthropometricID, userUUID],
+        limit: 1,
       );
-      
+
+      if (rows.isEmpty) return null;
+      return AnthropometricsDTO.fromMap(rows.first).toDomain();
+
     } catch (e) {
-      
-      throw Exception("Error in saving data $e");
+      throw Exception("Error while getting data $e");
     }
   }
+
+  @override
+  Future<bool> isUpdatable(String userUUID, String anthropometricID) async {
+    try {
+      final db = await _db;
+      final rows = await db.query(
+        'Anthropometrics',
+        columns: ['anthropometricID'],
+        where: _updatableWhere,
+        whereArgs: [anthropometricID, userUUID],
+        limit: 1,
+      );
+      final canUpdate = rows.isNotEmpty;
+      debugPrint(canUpdate.toString());
+      return canUpdate;
+
+    } catch (e) {
+      return false; // ante la duda, no se ofrece la opción de actualizar
+    }
+  }
+
+  // UC-005: actualiza el registro existente (ya no inserta uno nuevo).
+  @override
+  Future<void> updateAdvanced(String userUUID, String anthropometricID, Anthropometrics data) async {
+    try {
+      final db = await _db;
+
+      debugPrint('In Anthro Repo -------');
+      debugPrint(anthropometricID);
+      debugPrint(data.smm.toString());
+      debugPrint(data.fatMass.toString());
+      debugPrint(data.bodyFatPercentage.toString());
+      debugPrint(data.whr.toString());
+
+      // UPDATE condicionado y atómico: aunque se dispare dos veces (doble tap)
+      // solo la primera encuentra el registro con isModified = 0.
+      final updated = await db.update(
+        'Anthropometrics',
+        {
+          'smm': data.smm,
+          'fatMass': data.fatMass,
+          'bodyFatPercentage': data.bodyFatPercentage,
+          'whr': data.whr,
+          'isModified': 1,
+          // Queda pendiente de sincronizar para que el cambio llegue a la API.
+          'isSynced': 0,
+        },
+        where: _updatableWhere,
+        whereArgs: [anthropometricID, userUUID],
+      );
+
+      if (updated == 0) throw Exception('No rows updated');
+
+    } catch (e) {
+      throw Exception("Error in updating data $e");
+    }
+  }
+
 
 
 
@@ -64,11 +129,12 @@ class AnthroLocalStorage implements IAnthropometricLocalRepo{
         'Anthropometrics', 
         where: 'userUUID = ?',
         whereArgs: [userUUID],
-        orderBy: 'registeredAt ASC');
+        orderBy: 'registeredAt DESC');
 
       if(data.isEmpty) return null;
 
       final result = data.map((row) => AnthropometricsDTO.fromMap(row).toDomain()).toList();
+      debugPrint(data.toString());
       return result;
       
     } catch (e) {

@@ -5,12 +5,12 @@ import 'package:salud_ulv_app/src/core/repositories/services/current_user_sessio
 import 'package:salud_ulv_app/src/core/repositories/use-cases/anthropometric_usecase.dart';
 
 
-class EvalRecentAnthroUseCase implements ICheckRecentAnthroUseCase {
+class EvalAnthroUseCase implements ICheckAnthroUseCase {
   final IAnthropometricLocalRepo anthroRepo;
   final ICurrentUserSession currentUserSession;
   final IMemberLocalRepo memberLocalRepo;
 
-  const EvalRecentAnthroUseCase(
+  const EvalAnthroUseCase(
     this.anthroRepo,
     this.currentUserSession,
     this.memberLocalRepo,
@@ -18,7 +18,7 @@ class EvalRecentAnthroUseCase implements ICheckRecentAnthroUseCase {
 
   @override
   Future<(Map<String, ({num max, num min})>?, Map<String, num>?)>
-  execute() async {
+  execute(String anthropometricID) async {
     final userUUID = await currentUserSession.getCurrentUserUUID();
     if (userUUID == null) return (null, null);
 
@@ -28,7 +28,7 @@ class EvalRecentAnthroUseCase implements ICheckRecentAnthroUseCase {
         ? AnthroMetrics.men
         : AnthroMetrics.women;
 
-    final anthroData = await anthroRepo.getRecent(userUUID);
+    final anthroData = await anthroRepo.getById(userUUID, anthropometricID);
     if (anthroData == null) return (null, null);
     if(anthroData.smm == 0) return (null, null);
 
