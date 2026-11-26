@@ -15,8 +15,9 @@ class SignUpCredentialsUsecase implements ISignUpCredentialsUseCase{
   @override
   Future<bool> execute(String userCode, String email, String password) async {
 
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if(!hasConnection) throw Exception("No internet");
+    // connectivity_plus puede equivocarse (VPN, red sin validar): se intenta
+    // igual y, si no hay red, la petición falla con un mensaje claro.
+    await checkConnectionRepo.hasConnection();
 
     final command = AuthCommand(
       userCode: userCode, 
@@ -25,7 +26,7 @@ class SignUpCredentialsUsecase implements ISignUpCredentialsUseCase{
       );
 
     if(!command.isValidUserID()){
-      throw ArgumentError('Formato de matrícula inválida');
+      throw ArgumentError('La matrícula debe tener solo números (máximo 6 dígitos).');
     }
 
     if (!command.validateEmail()) {

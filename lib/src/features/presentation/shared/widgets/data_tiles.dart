@@ -363,11 +363,16 @@ class MetricSummaryCard extends StatelessWidget {
     this.averageDecimals = 0,
     this.minDecimals = 0,
     this.maxDecimals = 0,
+    this.showTotal = true,
   });
 
   final String label;
   final MetricSummary metric;
   final String? unit;
+
+  /// CAMBIO (UC-204): en datos promediados (ritmo, velocidad, cadencia) la
+  /// suma no significa nada y se oculta.
+  final bool showTotal;
 
   /// Text appended to the title, e.g. "(hoy)" or "· km".
   final String? titleSuffix;
@@ -427,11 +432,14 @@ class MetricSummaryCard extends StatelessWidget {
                 ),
                 SizedBox(width: spacing.xs),
               ],
-              CustomTextWidget(
-                label: title,
-                fontSize: context.fontsSize.caption,
-                color: color ?? colors.secondary,
-                fontWeight: FontWeight.w600,
+              // CAMBIO (UC-204): un título largo con unidad no desborda.
+              Flexible(
+                child: CustomTextWidget(
+                  label: title,
+                  fontSize: context.fontsSize.caption,
+                  color: color ?? colors.secondary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -439,10 +447,11 @@ class MetricSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _MetricStat(
-                title: 'Total',
-                value: _fmt(metric.sum, totalDecimals),
-              ),
+              if (showTotal)
+                _MetricStat(
+                  title: 'Total',
+                  value: _fmt(metric.sum, totalDecimals),
+                ),
               _MetricStat(
                 title: 'Prom.',
                 value: _fmt(metric.average, averageDecimals),

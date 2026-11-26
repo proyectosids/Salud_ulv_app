@@ -296,7 +296,52 @@ class GlassContainer extends StatelessWidget {
 
 
 
- class GridActionTile extends StatelessWidget {
+/// Tarjeta de acción con imagen / icono, título y descripción.
+///
+/// CAMBIOS (rediseño responsivo):
+/// - [widthOption] ([GridTileWidth]) REEMPLAZA a `isSquare` y
+///   `rectangularAspectRatio`: define la forma de TODO el tile como alto =
+///   ancho × factor: full (1, cuadrado), threeQuarters (3/4) o half (1/2,
+///   rectangular). Solo aplica sin [height] (un [height] explícito manda).
+/// - En modo rectangular la foto se acomoda a la derecha (ocupa
+///   [imageWidthFactor] del ancho), recortada con `cover` y con un
+///   desvanecido hacia el fondo en su borde izquierdo, dejando el texto
+///   legible a la izquierda (como el diseño de referencia).
+/// - [showImageFade]: true → la foto se funde con el fondo del tile en su
+///   borde izquierdo (degradado a la izquierda); false → la foto cubre el
+///   tile completo, sin degradado lateral.
+/// - Se QUITÓ `imageDarkness`. Ahora el oscurecido es un degradado (overlay)
+///   sobre la foto, con el mismo esquema de `VideoBackgroundContainer`:
+///   [overlayColors], [overlayStops], [overlayBegin] y [overlayEnd].
+///   [showOverlay] lo activa/desactiva (true por defecto). Si no se pasan
+///   colores ni stops se usan [defaultOverlayColors] y [defaultOverlayStops]
+///   (negro 100/200/255 de alpha en 0.4/0.5/0.7).
+/// - [swapTextSizes]: true (por defecto) → título y descripción intercambian
+///   sus tamaños de fuente. El color del texto por defecto es textPrimary.
+/// - [swapTextOrder]: intercambia el orden del texto. false (por defecto) →
+///   título ([labelPrefix]) encima y descripción ([label]) debajo; true →
+///   descripción encima y título debajo. Siempre quedan juntos abajo a la
+///   izquierda.
+/// - Sin errores de "has no size" ni overflow: el tamaño se resuelve con
+///   [LayoutBuilder] respetando las restricciones del padre y el texto usa
+///   [FittedBox] (scaleDown) para reducirse en vez de desbordarse.
+/// Forma de un [GridActionTile]: el alto es el ancho multiplicado por
+/// [factor]. Afecta al tile completo (la foto y el texto se adaptan).
+enum GridTileWidth {
+  /// Alto = ancho (cuadrado).
+  full(1.0),
+
+  /// Alto = 3/4 del ancho.
+  threeQuarters(0.75),
+
+  /// Alto = la mitad del ancho (rectangular).
+  half(0.5);
+
+  const GridTileWidth(this.factor);
+  final double factor;
+}
+
+class GridActionTile extends StatelessWidget {
   const GridActionTile({
     super.key,
     required this.label,
@@ -325,11 +370,30 @@ class GlassContainer extends StatelessWidget {
     // --- Tamaño ---
     this.height,
     this.width,
+    this.widthOption = GridTileWidth.half,
     this.imageHeight,
 
     // --- Imagen ---
     this.imageAsBackground = true,
-  });
+    this.imageWidthFactor = 0.6,
+    this.showImageFade = false,
+
+    // --- Overlay oscuro (mismo esquema que VideoBackgroundContainer) ---
+    this.showOverlay = false,
+    this.overlayColors,
+    this.overlayStops,
+    this.overlayBegin = Alignment.topCenter,
+    this.overlayEnd = Alignment.bottomCenter,
+
+    // --- Texto (orden) ---
+    this.swapTextOrder = false,
+    this.swapTextSizes = true,
+  }) : assert(
+         overlayStops == null ||
+             (overlayColors != null &&
+                 overlayStops.length == overlayColors.length),
+         'overlayStops debe tener el mismo largo que overlayColors',
+       );
 
   /// Título (labelPrefix). Si es null, [label] se usa como título.
   final String? labelPrefix;
@@ -363,30 +427,184 @@ class GlassContainer extends StatelessWidget {
   final Color? foregroundColor;
 
   // --- Tamaño ---
-  /// Alto fijo. Si es null, se adapta al espacio disponible; si el padre
-  /// no da alto acotado, el tile se vuelve cuadrado según su ancho.
+  /// Alto fijo. Si es null, se calcula según [widthOption] a partir del ancho
+  /// (o se adapta si el padre fuerza un alto exacto, p. ej. en un GridView).
   final double? height;
 
-  /// Ancho fijo. Si es null, toma el ancho que da el padre.
+  /// Ancho fijo. Si es null, toma el ancho que da el padre
+  /// (160 si el padre no lo acota).
   final double? width;
+
+  /// Forma del tile completo: alto = ancho × factor
+  /// (full = cuadrado, threeQuarters = 3/4, half = 1/2). Por defecto half.
+  final GridTileWidth widthOption;
 
   /// Alto máximo de la imagen en modo ilustración
   /// (solo se usa cuando [imageAsBackground] es false).
   final double? imageHeight;
 
   // --- Imagen ---
-  /// true  → la imagen cubre TODO el tile como fondo (fotos).
-  /// false → la imagen se centra con [imageHeight] (ilustraciones).
+  /// true  → la imagen funciona como fondo (fotos): en modo cuadrado cubre
+  ///         todo el tile; en modo rectangular se acomoda a la derecha.
+  /// false → la imagen se ajusta dentro del tile (ilustraciones).
   final bool imageAsBackground;
+
+  /// Fracción del ancho que ocupa la foto en modo rectangular (0.2 a 1.0).
+  /// Solo se usa cuando [showImageFade] es true.
+  final double imageWidthFactor;
+
+  /// true  → la foto se funde con el fondo del tile en su borde izquierdo
+  ///         (en modo rectangular); false → la foto cubre el tile completo.
+  final bool showImageFade;
+
+  // --- Overlay oscuro sobre la foto ---
+  /// Valores por defecto del overlay (los de `VideoBackgroundContainer`):
+  /// negro con alpha 100 → 200 → 255 en las posiciones 0.4 → 0.5 → 0.7.
+
+  /// true  → pinta el degradado oscuro sobre la foto (solo con foto de fondo).
+  /// false → sin degradado.
+  final bool showOverlay;
+
+  /// Colores del overlay (como `colors` de `VideoBackgroundContainer`).
+  /// Si es null se usa [defaultOverlayColors].
+  final List<Color>? overlayColors;
+
+  /// Posición de cada color de [overlayColors] (mismo largo que la lista).
+  /// Si [overlayColors] es null se usa [defaultOverlayStops]; si pasas
+  /// colores propios sin stops, se reparten de forma uniforme.
+  final List<double>? overlayStops;
+
+  /// Inicio y fin del degradado del overlay.
+  final Alignment overlayBegin;
+  final Alignment overlayEnd;
+
+  // --- Texto (orden) ---
+  /// false → título ([labelPrefix]) encima y descripción ([label]) debajo.
+  /// true  → descripción encima y título debajo.
+  /// Sin [labelPrefix] no tiene efecto.
+  final bool swapTextOrder;
+
+  /// true  → el título usa el tamaño de la descripción ([labelFontSize]) y la
+  ///         descripción el del título ([titleFontSize]).
+  /// false → cada uno usa su propio tamaño.
+  final bool swapTextSizes;
+
+  static const double _fallbackWidth = 160.0;
 
   @override
   Widget build(BuildContext context) {
+
+    final radius = BorderRadius.circular(context.spacing.radiusLg);
+
+    // LayoutBuilder evita los errores "has no size" / "unbounded" y permite
+    // que el tile se adapte al espacio real que le da el padre.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double tileWidth = constraints.constrainWidth(
+          width ??
+              (constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : _fallbackWidth),
+        );
+
+        final double automaticHeight = tileWidth * widthOption.factor;
+
+        // constrainHeight respeta un alto exacto del padre (GridView,
+        // Expanded) y limita el alto al máximo disponible.
+        final double tileHeight = constraints.constrainHeight(
+          height ?? automaticHeight,
+        );
+
+        return SizedBox(
+          width: tileWidth,
+          height: tileHeight,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: _buildTile(context, Size(tileWidth, tileHeight), radius),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Capa de imagen según el modo (fondo / ilustración) y la forma del tile.
+  Widget _buildImageLayer(BuildContext context, Size size, double padding) {
+    final bool isRectangle = widthOption != GridTileWidth.full;
+    final Widget imageWidget = image!;
+
+    if (imageAsBackground) {
+      // Solo se acomoda a la derecha (con fundido) si es rectangular y
+      // [showImageFade] está activo; en los demás casos cubre todo el tile.
+      final bool sideImage = isRectangle && showImageFade;
+
+      // Cubre su área sin deformarse ni depender del tamaño original.
+      final Widget cover = SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          alignment: sideImage ? Alignment.centerRight : Alignment.center,
+          clipBehavior: Clip.hardEdge,
+          child: imageWidget,
+        ),
+      );
+
+      if (!sideImage) return cover;
+
+      // Rectangular: la foto va a la derecha y se desvanece hacia la
+      // izquierda para fundirse con el fondo y dejar legible el texto.
+      return Align(
+        alignment: Alignment.centerRight,
+        child: FractionallySizedBox(
+          widthFactor: imageWidthFactor.clamp(0.2, 1.0),
+          heightFactor: 1,
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Colors.transparent, Colors.white],
+              stops: [0.0, 0.5],
+            ).createShader(bounds),
+            child: cover,
+          ),
+        ),
+      );
+    }
+
+    // Modo ilustración: se ajusta (contain) dentro del tile sin desbordar.
+    final double maxWidth = (size.width - padding * 2).clamp(0.0, double.infinity);
+    final double maxHeight = (imageHeight ?? size.height)
+        .clamp(0.0, size.height)
+        .toDouble();
+
+    return Align(
+      alignment: isRectangle ? Alignment.centerRight : Alignment.center,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: padding),
+        child: SizedBox(
+          width: maxWidth,
+          height: maxHeight,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            alignment: isRectangle ? Alignment.centerRight : Alignment.center,
+            child: imageWidget,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTile(BuildContext context, Size size, BorderRadius radius) {
     final colors = context.colors;
     final spacing = context.spacing;
-    final radius = BorderRadius.circular(spacing.radiusLg);
 
-    final hasImage = image != null;
-    final isPhotoBackground = hasImage && imageAsBackground;
+    final bool isRectangle = widthOption != GridTileWidth.full;
+    final bool hasImage = image != null;
+    final bool isPhotoBackground = hasImage && imageAsBackground;
+
+    // Padding que se reduce en tiles pequeños para no comerse el espacio.
+    final double padding = (size.shortestSide * 0.08)
+        .clamp(spacing.sm, spacing.md)
+        .toDouble();
 
     final foreground =
         foregroundColor ?? (glass ? colors.secondary : colors.onSecondary);
@@ -397,44 +615,93 @@ class GlassContainer extends StatelessWidget {
           colors.primary.withValues(alpha: 0.6),
         ];
 
-    // Sobre una foto el texto va en blanco; en los demás casos usa el
-    // color normal.
-    final resolvedTextColor = textColor ??
-        (isPhotoBackground ? Colors.white : colors.textPrimary);
+    // Color del texto: [textColor] o, por defecto, textPrimary del tema.
+    final resolvedTextColor = textColor ?? colors.textPrimary;
+    // final resolvedOverlayColor = textColor ?? colors.textPrimary;
+
+  final List<Color> defaultOverlayColors = [
+    context.colors.textAlt.withAlpha(25),
+    context.colors.textAlt.withAlpha(125),
+    context.colors.textAlt.withAlpha(195),
+    // resolvedTextColor.withAlpha(25),
+    // resolvedTextColor.withAlpha(50),
+    // resolvedTextColor.withAlpha(150),
+  ];
+
+  const List<double> defaultOverlayStops = [0.4, 0.6, 0.8];
+
+    // Tamaños: con [swapTextSizes] el título usa el tamaño de la descripción
+    // y la descripción el del título.
+    final double titleSize = swapTextSizes
+        ? (labelFontSize ?? context.fontsSize.details)
+        : (titleFontSize ?? context.fontsSize.caption);
+    final double descriptionSize = swapTextSizes
+        ? (titleFontSize ?? context.fontsSize.details)
+        : (labelFontSize ?? context.fontsSize.caption);
 
     final hasPrefix = labelPrefix != null && labelPrefix!.trim().isNotEmpty;
+
+    // Área disponible para el texto. En modo rectangular se deja un margen
+    // a la derecha para que la foto siga viéndose.
+    final double textAreaWidth =
+        ((size.width - padding * 2) * (isRectangle ? 0.85 : 1.0))
+            .clamp(0.0, double.infinity)
+            .toDouble();
+    final double textAreaHeight =
+        (size.height - padding * 2).clamp(0.0, double.infinity).toDouble();
+
+    // FittedBox(scaleDown): si el texto no cabe en el espacio disponible se
+    // reduce en lugar de generar overflow.
+    Widget fitText(Widget child, Alignment alignment) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: textAreaWidth,
+        maxHeight: textAreaHeight,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: SizedBox(width: textAreaWidth, child: child),
+      ),
+    );
+
+    // Texto: título encima de la descripción, o al revés con [swapTextOrder].
+    final Widget textBlock = (swapTextOrder && hasPrefix)
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextWidget(
+                label: label,
+                fontSize: descriptionSize,
+                fontWeight: labelFontWeight,
+                color: resolvedTextColor,
+              ),
+              CustomTextWidget(
+                label: labelPrefix!,
+                fontSize: titleSize,
+                fontWeight: titleFontWeight,
+                color: resolvedTextColor,
+              ),
+            ],
+          )
+        : CustomTextWidget(
+            // Si no hay título, la descripción pasa a ser el título.
+            label: hasPrefix ? label : '',
+            labelPrefix: hasPrefix ? labelPrefix : label,
+            vertical: true,
+            fontSize: descriptionSize,
+            prefixFontSize: titleSize,
+            fontWeight: labelFontWeight,
+            prefixFontWeight: titleFontWeight,
+            color: resolvedTextColor,
+          );
 
     final content = Stack(
       fit: StackFit.expand,
       children: [
         // ---------- Fondo: imagen ----------
         if (hasImage)
-          Positioned.fill(
-            child: imageAsBackground
-                // Cubre todo el tile (cover), sin deformarse y sin
-                // depender del tamaño original de la imagen.
-                ? SizedBox.expand(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                      clipBehavior: Clip.hardEdge,
-                      child: image!,
-                    ),
-                  )
-                // Modo ilustración: centrada con alto máximo.
-                : Align(
-                    alignment: Alignment.center,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: spacing.md),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: imageHeight ?? double.infinity,
-                        ),
-                        child: image!,
-                      ),
-                    ),
-                  ),
-          ),
+          Positioned.fill(child: _buildImageLayer(context, size, padding)),
 
         // ---------- Fondo: icono grande ----------
         if (icon != null)
@@ -451,46 +718,31 @@ class GlassContainer extends StatelessWidget {
           ),
 
         // ---------- Degradado oscuro para legibilidad sobre foto ----------
-        if (isPhotoBackground)
+        if (isPhotoBackground && showOverlay)
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.65),
-                    ],
-                    stops: const [0.4, 1.0],
+                    begin: overlayBegin,
+                    end: overlayEnd,
+                    colors: overlayColors ?? defaultOverlayColors,
+                    stops: overlayStops ?? defaultOverlayStops
+                        // (overlayColors == null ? defaultOverlayStops : null),
                   ),
                 ),
               ),
             ),
           ),
 
-        // ---------- Título y descripción (esquina inferior izquierda) ----------
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
+        // ---------- Título y descripción (juntos, abajo a la izquierda) ----------
+        Positioned.fill(
           child: IgnorePointer(
             child: Padding(
-              padding: EdgeInsets.all(spacing.md),
+              padding: EdgeInsets.all(padding),
               child: Align(
                 alignment: Alignment.bottomLeft,
-                child: CustomTextWidget(
-                  // Si no hay título, la descripción pasa a ser el título.
-                  label: hasPrefix ? label : '',
-                  labelPrefix: hasPrefix ? labelPrefix : label,
-                  vertical: true,
-                  fontSize: labelFontSize ?? context.fonts.details,
-                  prefixFontSize: titleFontSize ?? context.fonts.body,
-                  fontWeight: labelFontWeight,
-                  prefixFontWeight: titleFontWeight,
-                  color: resolvedTextColor,
-                ),
+                child: fitText(textBlock, Alignment.bottomLeft),
               ),
             ),
           ),
@@ -509,10 +761,8 @@ class GlassContainer extends StatelessWidget {
       ],
     );
 
-    final Widget tile;
-
     if (glass) {
-      tile = GlassContainer(
+      return GlassContainer(
         borderRadius: spacing.radiusLg,
         padding: EdgeInsets.zero,
         colors: useGradient
@@ -523,49 +773,22 @@ class GlassContainer extends StatelessWidget {
               ],
         child: content,
       );
-    } else {
-      tile = DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          color: useGradient ? null : (color ?? colors.onPrimary),
-          gradient: useGradient
-              ? LinearGradient(
-                  begin: begin,
-                  end: end,
-                  colors: baseColors,
-                  stops: stops,
-                )
-              : null,
-        ),
-        child: content,
-      );
     }
 
-    // LayoutBuilder evita los errores "has no size" / "unbounded":
-    // - Sin alto acotado y sin [height]: el tile es cuadrado según su ancho.
-    // - Sin ancho acotado y sin [width]: usa un ancho de respaldo.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double? resolvedWidth = width ??
-            (constraints.hasBoundedWidth ? null : 160.0);
-
-        final double effectiveWidth = resolvedWidth ??
-            (constraints.hasBoundedWidth ? constraints.maxWidth : 160.0);
-
-        double? resolvedHeight = height;
-        if (resolvedHeight == null && !constraints.hasBoundedHeight) {
-          resolvedHeight = effectiveWidth;
-        }
-
-        return SizedBox(
-          height: resolvedHeight,
-          width: resolvedWidth,
-          child: ClipRRect(
-            borderRadius: radius,
-            child: tile,
-          ),
-        );
-      },
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        color: useGradient ? null : (color ?? colors.onPrimary),
+        gradient: useGradient
+            ? LinearGradient(
+                begin: begin,
+                end: end,
+                colors: baseColors,
+                stops: stops,
+              )
+            : null,
+      ),
+      child: content,
     );
   }
 }
@@ -599,6 +822,32 @@ class GlassContainer extends StatelessWidget {
 //   label: 'Pesas',
 //   icon: FontAwesomeIcons.dumbbell,
 //   height: 120,
+// )
+//
+// Rectangular con foto a la derecha (con fundido), texto invertido y overlay propio:
+// GridActionTile(
+//   widthOption: GridTileWidth.half,
+//   labelPrefix: 'Cronómetro',
+//   label: 'Ajusta minutos y segundos; la cuenta llega a cero y avisa.',
+//   image: Image.asset('assets/images/stopwatch.png'),
+//   showImageFade: true,
+//   swapTextOrder: true,
+//   overlayColors: [
+//     Colors.black.withAlpha(100),
+//     Colors.black.withAlpha(200),
+//     Colors.black,
+//   ],
+//   overlayStops: [0.4, 0.5, 0.7],
+//   color: const Color(0xFF2B2F2C),
+// )
+//
+// Solo la foto completa, sin degradado lateral:
+// GridActionTile(
+//   widthOption: GridTileWidth.half,
+//   label: 'Running',
+//   image: Image.asset('assets/images/persons/running_foot.webp'),
+//   showImageFade: false,
+//   showOverlay: false, // sin oscurecer la foto
 // )
 
 

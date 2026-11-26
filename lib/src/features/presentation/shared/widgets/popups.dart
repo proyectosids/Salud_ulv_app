@@ -5,6 +5,9 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dar
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
 
+// CAMBIO (texto de los diálogos): el textTheme de la app trae el texto en negro
+// incluso en modo oscuro. Dentro del diálogo todo texto sin color propio usa
+// `textPrimary`, y el botón de aceptar escribe en blanco.
 class CustomDialog extends StatelessWidget {
   const CustomDialog({
     super.key,
@@ -165,7 +168,14 @@ class CustomDialog extends StatelessWidget {
       Navigator.pop(context);
     }
 
-    return Dialog(
+    final theme = Theme.of(context);
+    // Blanco del tema sobre el botón verde: en claro es `textAlt` y en oscuro
+    // `textPrimary` (los dos colores se invierten entre temas).
+    final onButton = theme.brightness == Brightness.dark
+        ? colors.textPrimary
+        : colors.textAlt;
+
+    final dialog = Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: EdgeInsets.symmetric(horizontal: spacing.lg),
       child: Container(
@@ -229,7 +239,7 @@ class CustomDialog extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: onTapedCancel,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: colors.textSecondary,
+                        foregroundColor: colors.textPrimary,
                         side: BorderSide(color: colors.border),
                         padding: EdgeInsets.symmetric(
                           vertical: spacing.sm,
@@ -251,7 +261,7 @@ class CustomDialog extends StatelessWidget {
                       onPressed: onTapedOK,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: colors.secondary,
-                        foregroundColor: colors.onSecondary,
+                        foregroundColor: onButton,
                         padding: EdgeInsets.symmetric(
                           vertical: spacing.sm,
                         ),
@@ -270,6 +280,16 @@ class CustomDialog extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.apply(
+          bodyColor: colors.textPrimary,
+          displayColor: colors.textPrimary,
+        ),
+      ),
+      child: dialog,
     );
   }
 }

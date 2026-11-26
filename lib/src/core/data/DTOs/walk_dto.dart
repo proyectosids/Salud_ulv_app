@@ -7,7 +7,12 @@ class WalkDTO extends AerobicsDTO {
   final int? steps;
   final double? avgSteps;
 
+  /// UC-202: 'automatic' si la inició el modo automático. Solo local: no entra
+  /// en toMap() (lo que se envía a la API).
+  final bool isAutomatic;
+
   WalkDTO({
+    this.isAutomatic = false,
     required super.activityID,
     required super.userUUID,
     required super.category,
@@ -40,6 +45,7 @@ class WalkDTO extends AerobicsDTO {
       heartRate: activity.heartRate,
       steps: activity.steps,
       avgSteps: activity.avgSteps,
+      isAutomatic: activity.isAutomatic,
     );
   }
 
@@ -61,6 +67,7 @@ class WalkDTO extends AerobicsDTO {
       
       steps: map['steps'] as int? ?? 0,
       avgSteps: (map['avgSteps'] as num?)?.toDouble() ?? 0,
+      isAutomatic: map['recordingMode'] == 'automatic', // UC-202
     );
   }
 
@@ -87,6 +94,7 @@ class WalkDTO extends AerobicsDTO {
 
       'steps': steps,
       'avgSteps': avgSteps,
+      'recordingMode': isAutomatic ? 'automatic' : 'manual', // UC-202
     };
   }
 
@@ -106,6 +114,7 @@ class WalkDTO extends AerobicsDTO {
       avgCadence: avgCadence,
       steps: steps,
       avgSteps: avgSteps,
+      isAutomatic: isAutomatic,
     );
   }
 }

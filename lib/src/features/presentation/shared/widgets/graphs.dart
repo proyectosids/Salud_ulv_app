@@ -94,6 +94,12 @@ class CustomDataChart extends StatelessWidget {
   final bool showRegressionLine;
   final bool showNormalityReferenceLine;
 
+  /// CAMBIO (UC-304): ajusta los ejes a datos que varían poco o son menores a 1
+  /// (peso, índice cintura-cadera). Las líneas no parten de 0 (las barras sí),
+  /// los ejes admiten decimales y las frecuencias del histograma son enteras.
+  /// Sin él las gráficas se ven como antes.
+  final bool fitToData;
+
   // Layout y animación.
   final double unboundedWidth;
   final Duration animationDuration;
@@ -132,6 +138,7 @@ class CustomDataChart extends StatelessWidget {
     this.showStatistics = true,
     this.showRegressionLine = true,
     this.showNormalityReferenceLine = true,
+    this.fitToData = false,
     this.unboundedWidth = 320,
     this.animationDuration = const Duration(milliseconds: 650),
     this.animationCurve = Curves.easeInOutCubic,
@@ -266,10 +273,18 @@ class CustomDataChart extends StatelessWidget {
       case ChartType.bar:
         final validData = _downsample(rawData, maxPoints);
         final maxValue = validData.map((p) => p.value).reduce((a, b) => math.max(a, b).toDouble());
-        final maxY = maxValue <= 0 ? 1.0 : maxValue;
-        final interval = _calculateNiceInterval(maxY);
+        var minY = 0.0;
+        var maxY = maxValue <= 0 ? 1.0 : maxValue;
+        var interval = _calculateNiceInterval(maxY);
+        if (fitToData) {
+          // CAMBIO (UC-304)
+          (minY, maxY, interval) = _fittedRange(
+            validData,
+            fromZero: type == ChartType.bar || _swap,
+          );
+        }
         final chart = type == ChartType.line
-            ? _buildLineChart(colors, validData, maxY, interval)
+            ? _buildLineChart(colors, validData, maxY, interval, minY)
             : _buildBarChart(colors, validData, maxY, interval);
         return SizedBox(height: height, child: chart);
 
@@ -320,6 +335,7 @@ class CustomDataChart extends StatelessWidget {
                   lineWidth: pointStyle.lineWidth,
                   dotRadius: pointStyle.dotRadius,
                   progress: progress,
+                  fitToData: fitToData, // CAMBIO (UC-304)
                 ),
                 child: const SizedBox.expand(),
               );
@@ -576,7 +592,11 @@ class CustomDataChart extends StatelessWidget {
               final isMultiple = remainder.abs() < 1e-6 ||
                   (interval - remainder).abs() < 1e-6;
               if (!isMultiple) return const SizedBox.shrink();
-              return Text(value.toStringAsFixed(0), style: axisStyle);
+              // CAMBIO (UC-304): con fitToData el intervalo puede ser < 1.
+              return Text(
+                value.toStringAsFixed(fitToData ? _decimalsFor(interval) : 0),
+                style: axisStyle,
+              );
             },
           ),
         );
@@ -634,7 +654,44 @@ class CustomDataChart extends StatelessWidget {
     return result;
   }
 
-  double _calculateNiceInterval(double maxY, {int targetSteps = 4}) {
+  // CAMBIO (UC-304): límites e intervalo del eje de valores cuando fitToData.
+  // Los límites quedan en múltiplos del intervalo para que se puedan rotular.
+  (double, double, double) _fittedRange(
+    List<_ChartPoint> data, {
+    required bool fromZero,
+  }) {
+    var low = data.map((p) => p.value).reduce((a, b) => math.min(a, b));
+    var high = data.map((p) => p.value).reduce((a, b) => math.max(a, b));
+    if (fromZero) {
+      low = 0;
+      if (high <= 0) high = 1;
+    } else {
+      final spread = high - low;
+      // Valores iguales: un margen proporcional para centrar la línea.
+      final padding = spread > 1e-9
+          ? spread * 0.15
+          : (high == 0 ? 1.0 : high.abs() * 0.05);
+      low = math.max(0, low - padding);
+      high += padding;
+    }
+
+    final interval = _calculateNiceInterval(high - low, allowFraction: true);
+    return (
+      (low / interval + 1e-9).floorToDouble() * interval,
+      (high / interval - 1e-9).ceilToDouble() * interval,
+      interval,
+    );
+  }
+
+  int _decimalsFor(double interval) => interval >= 1
+      ? 0
+      : (-math.log(interval) / math.ln10 - 1e-9).ceil().clamp(0, 4);
+
+  double _calculateNiceInterval(
+    double maxY, {
+    int targetSteps = 4,
+    bool allowFraction = false,
+  }) {
     if (maxY <= 0) return 1;
     final rawStep = maxY / targetSteps;
     final magnitude = math.pow(10, (math.log(rawStep) / math.ln10).floor());
@@ -647,7 +704,7 @@ class CustomDataChart extends StatelessWidget {
                 ? 2.0
                 : 1.0;
     final interval = niceResidual * magnitude;
-    return interval < 1 ? 1 : interval.toDouble();
+    return interval < 1 && !allowFraction ? 1 : interval.toDouble();
   }
 
   String _labelFor(dynamic time) {
@@ -694,6 +751,7 @@ class CustomDataChart extends StatelessWidget {
     List<_ChartPoint> data,
     double maxY,
     double interval,
+    double minY, // CAMBIO (UC-304): 0 salvo con fitToData
   ) {
     final last = math.max(1, data.length - 1).toDouble();
     final spots = data.asMap().entries.map((entry) {
@@ -706,7 +764,7 @@ class CustomDataChart extends StatelessWidget {
       LineChartData(
         minX: 0,
         maxX: _swap ? maxY : last,
-        minY: 0,
+        minY: _swap ? 0 : minY,
         maxY: _swap ? last : maxY,
         gridData: _gridData(colors, interval),
         borderData: FlBorderData(show: false),
@@ -961,6 +1019,7 @@ class _StatisticalChartPainter extends CustomPainter {
   final double lineWidth;
   final double dotRadius;
   final double progress;
+  final bool fitToData; // CAMBIO (UC-304)
 
   _StatisticalChartPainter({
     required this.type,
@@ -983,6 +1042,7 @@ class _StatisticalChartPainter extends CustomPainter {
     required this.lineWidth,
     required this.dotRadius,
     required this.progress,
+    this.fitToData = false,
   });
 
   @override
@@ -1034,22 +1094,28 @@ class _StatisticalChartPainter extends CustomPainter {
     }
 
     final maxCount = math.max(1, counts.reduce((a, b) => math.max(a, b).toInt())).toDouble();
+    // CAMBIO (UC-304): con fitToData las 4 marcas de frecuencia son enteras.
+    final topCount = fitToData
+        ? (maxCount / 4).ceil() * 4.0
+        : maxCount * 1.12;
     _drawGridAndAxes(
       canvas,
       plot,
       minX: minValue,
       maxX: maxValue,
       minY: 0,
-      maxY: maxCount * 1.12,
+      maxY: topCount,
       xTitle: _axisName(xAxisTitle, 'Valor'),
       yTitle: _axisName(yAxisTitle, 'Frecuencia'),
+      // CAMBIO (UC-304): sin repetir etiquetas cuando el rango es pequeño.
+      xDecimals: fitToData && maxValue - minValue < 2 ? 2 : null,
     );
 
     final gap = binsCount > 16 ? 1.0 : 2.0;
     for (var i = 0; i < binsCount; i++) {
       final x0 = _mapX(minValue + i * binWidth, minValue, maxValue, plot);
       final x1 = _mapX(minValue + (i + 1) * binWidth, minValue, maxValue, plot);
-      final top = _mapY(counts[i] * progress, 0, maxCount * 1.12, plot);
+      final top = _mapY(counts[i] * progress, 0, topCount, plot);
       final rect = Rect.fromLTRB(
         x0 + gap / 2,
         top,
@@ -1086,7 +1152,7 @@ class _StatisticalChartPainter extends CustomPainter {
         plot,
         minValue,
         maxValue,
-        maxCount * 1.12,
+        topCount,
         binWidth,
       );
     }
@@ -1540,6 +1606,7 @@ class _StatisticalChartPainter extends CustomPainter {
     required String xTitle,
     required String yTitle,
     bool drawXLabels = true,
+    int? xDecimals, // CAMBIO (UC-304)
   }) {
     final yTicks = 4;
     final xTicks = 4;
@@ -1581,7 +1648,9 @@ class _StatisticalChartPainter extends CustomPainter {
         final x = plot.left + plot.width * i / xTicks;
         _drawText(
           canvas,
-          _formatAxis(value),
+          xDecimals == null
+              ? _formatAxis(value)
+              : value.toStringAsFixed(xDecimals),
           Offset(x, plot.bottom + 5),
           axisStyle,
           align: TextAlign.center,
@@ -1631,7 +1700,9 @@ class _StatisticalChartPainter extends CustomPainter {
 
   String _formatAxis(double value) {
     if (!value.isFinite) return '';
-    if (value.abs() >= 1000 || value.abs() < 0.01 && value != 0) {
+    // CAMBIO (UC-204): miles de pasos o calorías se escriben completos, no en
+    // notación científica.
+    if (value.abs() >= 100000 || value.abs() < 0.01 && value != 0) {
       return value.toStringAsExponential(1);
     }
     if ((value - value.round()).abs() < 0.0001) return value.toStringAsFixed(0);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:salud_ulv_app/src/core/models/roles.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/user_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
@@ -11,12 +13,17 @@ class CheckAuthUsecase implements ICheckAuthUseCase {
   final ICurrentUserSession currentUserService;
   final IUserLocalRepo userLocalRepo;
 
+  // Renovación de sesión (parámetro agregado): opcional para no romper a quien
+  // ya construye este caso de uso sin él.
+  final IRefreshSessionUseCase? refreshSession;
+
   const CheckAuthUsecase(
     this.tokenStorageRepo,
     this.tokenRepo,
     this.currentUserService,
-    this.userLocalRepo,
-  );
+    this.userLocalRepo, {
+    this.refreshSession,
+  });
 
   @override
   Future<UserRole?> execute() async {
@@ -28,6 +35,12 @@ class CheckAuthUsecase implements ICheckAuthUseCase {
       await tokenStorageRepo.deleteToken();
       return null;
     }
+
+    // Renovación de sesión: el usuario abrió la app con un token vigente, se
+    // pide uno nuevo (21 días más). En segundo plano para no retrasar la
+    // pantalla de inicio; si falla, no pasa nada.
+    final renewal = refreshSession;
+    if (renewal != null) unawaited(renewal.execute());
 
     // Checks current tole and return the proper user type
     final userUUID = await currentUserService.getCurrentUserUUID();

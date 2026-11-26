@@ -85,7 +85,7 @@ class MemberLocalRepo implements IUsersLocalRepo, IMemberLocalRepo {
   }
 
   @override
-  Future<void> setGroupID(String userUUID, int groupID) async {
+  Future<void> setGroupID(String userUUID, int? groupID) async { // UC-401: admite null
     try {
       final db = await _db;
 

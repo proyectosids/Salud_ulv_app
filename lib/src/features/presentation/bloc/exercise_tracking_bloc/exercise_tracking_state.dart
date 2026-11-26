@@ -41,6 +41,11 @@ class ActiveExerciseState extends ExerciseTrackingState {
   final Coordinates? startLocation;
   final Coordinates? currentLocation;
 
+  // UC-202: recorrido de una actividad retomada al reabrir la app (la que siguió
+  // registrándose en el servicio con la app cerrada). Null en una actividad
+  // iniciada en esta sesión de la app.
+  final List<Coordinates>? restoredRoute;
+
   const ActiveExerciseState({
     required super.selectedType,
     required this.timeElapsed,
@@ -51,6 +56,7 @@ class ActiveExerciseState extends ExerciseTrackingState {
     this.distance,
     this.startLocation,
     this.currentLocation,
+    this.restoredRoute,
   });
 }
 
@@ -65,10 +71,15 @@ class TrackingExercise extends ActiveExerciseState {
     super.distance,
     super.startLocation,
     super.currentLocation,
+    super.restoredRoute,
   });
 }
 
 class ExercisePaused extends ActiveExerciseState {
+  // UC-202: true = la pausó la supervisión por falta de movimiento (se
+  // reanudará sola); false = la pausó la persona.
+  final bool pausedForInactivity;
+
   const ExercisePaused({
     required super.selectedType,
     required super.timeElapsed,
@@ -79,6 +90,8 @@ class ExercisePaused extends ActiveExerciseState {
     super.distance,
     super.startLocation,
     super.currentLocation,
+    super.restoredRoute,
+    this.pausedForInactivity = false,
   });
 }
 
@@ -93,6 +106,19 @@ class ExerciseSaved extends ExerciseTrackingState {
 
 class ExerciseDiscarded extends ExerciseTrackingState {
   const ExerciseDiscarded({required super.selectedType});
+}
+
+// UC-202: la supervisión detuvo la actividad por su cuenta (inactividad larga o
+// cambio de día). [saved] false = no se guardó (era muy corta); [message] es el
+// aviso para mostrar.
+class ExerciseAutoStopped extends ExerciseTrackingState {
+  final bool saved;
+  final String message;
+  const ExerciseAutoStopped({
+    required super.selectedType,
+    required this.saved,
+    required this.message,
+  });
 }
 
 class ExerciseError extends ExerciseTrackingState {

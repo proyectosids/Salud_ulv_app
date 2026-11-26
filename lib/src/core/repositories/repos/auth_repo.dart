@@ -19,4 +19,8 @@ abstract class IAuthExtRepo {
     String verificationToken,
   );
   Future<void> deleteAccount(String email, String authToken);
+
+  // Renovación de sesión (archivo modificado): cambia el token vigente por uno
+  // nuevo de 21 días. Lanza si la API no lo renueva.
+  Future<String> refreshSession(String authToken);
 }

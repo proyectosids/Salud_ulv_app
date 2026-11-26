@@ -13,9 +13,19 @@ final TextTheme textTheme = GoogleFonts.commissionerTextTheme();
 class AppTheme {
   AppTheme._();
 
+  // CAMBIO: sin esto el título y el texto de AlertDialog salían en negro en
+  // modo oscuro (color que trae el textTheme).
+  static DialogThemeData _dialogTheme(AppColors colors) => DialogThemeData(
+    backgroundColor: colors.surface,
+    // Con tamaño explícito: sin él el título queda igual que el texto.
+    titleTextStyle: textTheme.headlineSmall?.copyWith(color: colors.textPrimary, fontSize: 24),
+    contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.textPrimary, fontSize: 14),
+  );
+
   static ThemeData light = ThemeData(
     useMaterial3: true,
     textTheme: textTheme,
+    dialogTheme: _dialogTheme(AppColors.light),
     brightness: Brightness.light,
     scaffoldBackgroundColor: AppColors.light.background,
     colorScheme: ColorScheme.light(
@@ -53,6 +63,7 @@ class AppTheme {
   static ThemeData dark = ThemeData(
     useMaterial3: true,
     textTheme: textTheme,
+    dialogTheme: _dialogTheme(AppColors.dark),
     brightness: Brightness.dark,
     scaffoldBackgroundColor: const Color.fromARGB(255, 0, 0, 0),
     colorScheme: ColorScheme.dark(

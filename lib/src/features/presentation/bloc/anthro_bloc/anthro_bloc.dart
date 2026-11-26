@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:salud_ulv_app/src/core/models/anthropometrics_comparison.dart';
+// UC-304: se agregó AnthroHistoryBloc (historial completo)
 import 'package:salud_ulv_app/src/core/repositories/use-cases/anthropometric_usecase.dart';
 // import 'package:salud_ulv_app/src/core/usecase/anthropometrics/get_bycode_admin_usecase.dart';
 import 'package:salud_ulv_app/src/core/usecase/anthropometrics/get_byfield_usecase.dart';
@@ -32,7 +33,11 @@ class SaveBasicAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
 class SaveAdvancedAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   final ISaveAnthroUseCase saveAnthroUsecase;
 
-  SaveAdvancedAnthroBloc({required this.saveAnthroUsecase})
+  // CAMBIO (envío): se llama al guardar los datos avanzados, para enviarlos en
+  // ese momento. No se espera: el guardado no depende de la red.
+  final void Function()? onSaved;
+
+  SaveAdvancedAnthroBloc({required this.saveAnthroUsecase, this.onSaved})
     : super(AnthroInitial()) {
     on<SaveAnthroEvent>((event, emit) async {
       // Evita un segundo guardado mientras el primero está en curso
@@ -41,6 +46,7 @@ class SaveAdvancedAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
       try {
         emit(AnthroLoading());
         await saveAnthroUsecase.saveAdvanced(event.data);
+        onSaved?.call();
         emit(AnthroSaved());
       } catch (e) {
         // Flujo alterno: el registro no se modificó
@@ -155,8 +161,13 @@ class EvalRecentAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
         debugPrint('alerts');
         debugPrint(anthroAlerts.toString());
 
-        if(anthroRanges == null || anthroAlerts == null){
+        if(anthroRanges == null){
           emit(AnthroError('Error en la evaluación de datos'));
+          return;
+        }
+        // CAMBIO (indicadores): registro sin datos avanzados, solo rangos
+        if(anthroAlerts == null){
+          emit(AnthroRangesLoaded(anthroRanges));
           return;
         }
         emit(AnthroEvaluated(anthroRanges, anthroAlerts));
@@ -198,25 +209,38 @@ class CompareAnthroBloc extends Bloc<AnthroEvent, AnthroState> {
   }
 }
 
-class SendAnhroBloc extends Bloc<AnthroEvent, AnthroState> {
-  // Checks if there is unsynced data with the API
-  final ISendAnthroUseCase sendAnthroUsecase;
+// UC-304: historial completo. No emite AnthroLoading al cambiar de periodo
+// cuando ya hay datos, para que la pantalla no parpadee.
+class AnthroHistoryBloc extends Bloc<AnthroEvent, AnthroState> {
+  final IGetAnthroHistoryUseCase historyUsecase;
 
-  SendAnhroBloc({required this.sendAnthroUsecase}) : super(AnthroInitial()) {
-    on<AnthroSyncPending>(_send);
-  }
-
-  Future<void> _send(AnthroSyncPending event, Emitter<AnthroState> emit) async {
-    try {
-      emit(AnthroSyncPendingState());
-      final sent = await sendAnthroUsecase.execute();
-
-      if (sent) {
-        emit(AnthroSent());
+  AnthroHistoryBloc({required this.historyUsecase}) : super(AnthroInitial()) {
+    on<AnthroHistoryRequested>((event, emit) async {
+      try {
+        if (state is! AnthroHistoryLoaded) emit(AnthroLoading());
+        emit(AnthroHistoryLoaded(await historyUsecase.execute(event.period)));
+      } catch (e) {
+        debugPrint('${e.runtimeType}: $e');
+        emit(AnthroError('No se pudo consultar el historial'));
       }
-    } catch (e) {
-      emit(AnthroError("Couldn't send data"));
-    }
+    });
+  }
+}
+
+// CAMBIO (envío): muestra el aviso de datos compartidos. El envío lo dispara
+// anthro_sync_service (al abrir la app, a las 12 am y al guardar avanzados).
+class AnthroSharedNoticeBloc extends Bloc<AnthroEvent, AnthroState> {
+  final ITakeAnthroSharedNoticeUseCase takeNoticeUsecase;
+
+  AnthroSharedNoticeBloc({required this.takeNoticeUsecase})
+    : super(AnthroInitial()) {
+    on<AnthroSharedNoticeRequested>((event, emit) async {
+      try {
+        if (await takeNoticeUsecase.execute()) emit(AnthroSent());
+      } catch (e) {
+        debugPrint('${e.runtimeType}: $e');
+      }
+    });
   }
 }
 

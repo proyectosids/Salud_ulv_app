@@ -32,6 +32,21 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/container
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/popups.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+// UC-202 · Fase 2: sección "Ejercicios" (registro de caminatas manual / automático)
+import 'package:salud_ulv_app/src/core/data/source/local/preferences/exercise_preferences_store.dart';
+import 'package:salud_ulv_app/src/core/models/walk_recording_mode.dart';
+import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
+import 'package:salud_ulv_app/src/core/usecase/exercises/walk_recording_mode_usecase.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_event.dart';
+// UC-208: "Ejercicios" junta el registro de caminatas (UC-202) y las metas.
+// Reemplaza el uso directo de WalkRecordingModeSection por ExerciseSettingsSection.
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_event.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/exercise_settings_section.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/map_preference_section.dart';
+import 'package:salud_ulv_app/src/features/services/auto_recording_permission_service.dart';
+import 'package:salud_ulv_app/src/features/services/exercise_permission_service.dart';
 
 class ProfileMainPage extends StatelessWidget {
   const ProfileMainPage({super.key});
@@ -83,6 +98,19 @@ class ProfileMainPage extends StatelessWidget {
             ),
           ),
         ),
+
+        // UC-202 · Fase 2: modo de registro de las caminatas (Ejercicios).
+        BlocProvider(
+          create: (context) => WalkRecordingModeBloc(
+            useCase: WalkRecordingModeUseCase(
+              preferences: const ExercisePreferencesStore(),
+              permissions: AutoRecordingPermissionService(
+                ExercisePermissionService(),
+              ),
+              recorder: context.read<IAutoRecordable>(),
+            ),
+          )..add(LoadWalkRecordingModeEvent()),
+        ),
       ],
 
       child: _ProfileMainPage(),
@@ -106,6 +134,8 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
     super.initState();
     context.read<GetProfileInfoBloc>().add(GetProfileEvent());
     context.read<CanChangeRoleBloc>().add(CanChangeRoleEvent());
+    // UC-208: muestra las metas de la cuenta actual.
+    context.read<ExerciseGoalsBloc>().add(const LoadExerciseGoalsEvent());
   }
 
   @override
@@ -147,6 +177,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
             BlocListener<LogoutBloc, AuthState>(
               listener: (context, state) {
                 if (state is Unauthenticated) {
+                  _turnOffAutomaticWalkRecording(context); // UC-202 · Fase 2
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(builder: (context) => SplashPage()),
@@ -163,6 +194,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
             BlocListener<DeleteAccBloc, AuthState>(
               listener: (context, state) {
                 if (state is Unauthenticated) {
+                  _turnOffAutomaticWalkRecording(context); // UC-202 · Fase 2
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(builder: (context) => SplashPage()),
@@ -456,6 +488,16 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                           const _ThemeModeSelector(),
                           SizedBox(height: context.spacing.lg),
 
+                          // UC-202 · Fase 2 + UC-208: Ejercicios (registro de
+                          // caminatas y metas), juntos en un solo apartado.
+                          const ExerciseSettingsSection(),
+                          SizedBox(height: context.spacing.lg),
+
+                          // Mapa predeterminado: el que se abre siempre en
+                          // Actividades y al ver una ruta (shared_preferences).
+                          const MapPreferenceSection(),
+                          SizedBox(height: context.spacing.lg),
+
                           CustomTextWidget(
                             label: "Cuenta",
                             fontSize: context.fontsSize.title,
@@ -551,6 +593,16 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
       ),
     );
   }
+}
+
+// UC-202 · Fase 2: al cerrar sesión o borrar la cuenta se apaga el registro
+// automático de caminatas. Sin una cuenta no hay dónde guardar las actividades,
+// y el servicio seguiría con su notificación fija y escuchando el movimiento de
+// un dispositivo sin sesión. Al volver a entrar, se activa de nuevo desde aquí.
+void _turnOffAutomaticWalkRecording(BuildContext context) {
+  context.read<WalkRecordingModeBloc>().add(
+    ChangeWalkRecordingModeEvent(WalkRecordingMode.manual, silent: true),
+  );
 }
 
 class _ThemeModeSelector extends StatelessWidget {

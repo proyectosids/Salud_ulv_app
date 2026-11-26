@@ -16,98 +16,115 @@ class MainProgressPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BackgroundContainer(
-      // colors: [context.colors.background, context.colors.background],
-      // stops: [0, 0.3],
-
-      child: Scaffold(
-        appBar: AppBar(
-          centerTitle: true,
-          title: CustomTextWidget(label: "Progreso", fontSize: context.fontsSize.headline, fontWeight: .w700,),
-          backgroundColor: context.colors.surface,
-        ),
-
-        backgroundColor: Colors.transparent,
-        body: Padding(
-          padding: EdgeInsets.all(context.spacing.xs),
-          child: CustomListView(
-            lines: 1,
-            orientation: .vertical,
-            spacing: context.spacing.md,
-
-            
-
-            widgets: [
-              GridActionTile(
-                // icon: FontAwesomeIcons.personWalking,
-                image: Image.asset('assets/images/hiking.png'),
-                label: 'Caminatas',
-                // gradientColors: [context.colors.low.withAlpha(60), context.colors.primary,],
-                useGradient: true,
-                // imageHeight: 150,
-                labelFontSize: context.fontsSize.headline,
-                // glass: true,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => WalkRecordsPage()),
-                  );
-                },
-              ),
-              GridActionTile(
-                // image: Image.asset('assets/images/jogging.png'),
-                image: Image.asset('assets/images/persons/running_foot.webp',),
-                label: 'Running',
-                // gradientColors: [context.colors.low.withAlpha(60), Colors.amber.withAlpha(150),],
-                useGradient: true,
-                // imageHeight: 150,
-                labelFontSize: context.fontsSize.headline,
-                onTap: () => Navigator.push(
+    return Scaffold(
+      appBar: AppBar(
+        centerTitle: true,
+        title: CustomTextWidget(label: "Progreso", fontSize: context.fontsSize.headline, fontWeight: .w700,),
+        backgroundColor: context.colors.surface,
+      ),
+    
+      backgroundColor: Colors.transparent,
+      // backgroundColor: context.colors.low,
+      body: Padding(
+        padding: EdgeInsets.all(context.spacing.md),
+        child: CustomListView(
+          lines: 1,
+          orientation: .vertical,
+          spacing: context.spacing.md,
+    
+          
+    
+          widgets: [
+            GridActionTile(
+              // icon: FontAwesomeIcons.personWalking,
+              image: Image.asset('assets/images/persons/walk_foot.webp',),
+              labelPrefix: 'Caminatas',
+              label: 'Pasos y distancia',
+              // gradientColors: [context.colors.low.withAlpha(60), context.colors.primary,],
+              // useGradient: true,
+              showOverlay: true,
+              
+              // imageHeight: 150,
+              // showOverlay: false,
+              labelFontSize: context.fontsSize.headline,
+              // glass: true,
+              onTap: () {
+                Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => RunningRecordsPage()),
-                ),
+                  MaterialPageRoute(builder: (context) => WalkRecordsPage()),
+                );
+              },
+            ),
+            GridActionTile(
+              // image: Image.asset('assets/images/jogging.png'),
+              image: Image.asset('assets/images/persons/running_foot.webp',),
+              labelPrefix: 'Running',
+              label: 'Velocidad y ritmo',
+              // imageDarkness: 0.1,
+              // prefixAtTop: ,
+              // imageAsBackground: fals,
+              
+              // gradientColors: [context.colors.low.withAlpha(60), Colors.amber.withAlpha(150),],
+              // // showImageFade: false,
+              // useGradient: true,
+              showOverlay: true,
+              // isSquare: false,
+              // imageHeight: 150,
+              labelFontSize: context.fontsSize.headline,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => RunningRecordsPage()),
               ),
-              GridActionTile(
-                image: Image.asset('assets/images/bike-ride.png'),
-                label: 'Ciclismo',
-                // gradientColors: [context.colors.low.withAlpha(60), Colors.orange,],
-                useGradient: true,
-                // imageHeight: 150,
-                labelFontSize: context.fontsSize.headline,
-                onTap: () => Navigator.push(
+            ),
+    
+            GridActionTile(
+              image: Image.asset('assets/images/persons/cycling_person.webp',),
+              labelPrefix: 'Ciclismo',
+              label: 'Velocidad, altura y distancia',
+              // widthOption: .threeQuarters,
+              // gradientColors: [context.colors.low.withAlpha(60), Colors.orange,],
+              // useGradient: true,
+              // isSquare: false,
+    
+              // imageHeight: 150,
+              showOverlay: true,
+              labelFontSize: context.fontsSize.headline,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => CyclingRecordsPage()),
+              ),
+            ),
+    
+            GridActionTile(
+              image: Image.asset('assets/images/persons/anthro_person.webp',),
+              labelPrefix: 'Antropometría',
+              label: 'Medidas corporales y su progreso',
+              // icon: FontAwesomeIcons.personRunning,
+              // gradientColors: [Colors.orange.withAlpha(50), Colors.orange.withAlpha(200),],
+              // useGradient: true,
+              showOverlay: true,
+              // imageHeight: 150,
+              labelFontSize: context.fontsSize.headline,
+              onTap: () {
+                Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => CyclingRecordsPage()),
-                ),
-              ),
-              GridActionTile(
-                image: Image.asset('assets/images/personal-file.png'),
-                label: 'Antropometría',
-                // icon: FontAwesomeIcons.personRunning,
-                // gradientColors: [Colors.orange.withAlpha(50), Colors.orange.withAlpha(200),],
-                useGradient: true,
-                // imageHeight: 150,
-                labelFontSize: context.fontsSize.headline,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AnthroRecordsPage(),
-                    ),
-                  );
-                },
-              ),
-              // GridActionTile(
-              //   icon: Icons.restaurant,
-              //   label: 'Nutrición',
-              //   onTap: () {},
-              // ),
-              // GridActionTile(
-              //   icon: Icons.person,
-              //   label: 'Perfil',
-              //   onTap: () {},
-              // ),
-            ],
-          ),
+                  MaterialPageRoute(
+                    builder: (context) => AnthroRecordsPage(),
+                  ),
+                );
+              },
+            ),
+            // GridActionTile(
+            //   icon: Icons.restaurant,
+            //   label: 'Nutrición',
+            //   onTap: () {},
+            // ),
+            // GridActionTile(
+            //   icon: Icons.person,
+            //   label: 'Perfil',
+            //   onTap: () {},
+            // ),
+          ],
         ),
       ),
     );

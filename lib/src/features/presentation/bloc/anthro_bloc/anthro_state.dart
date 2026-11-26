@@ -2,6 +2,8 @@
 import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 // UC-303: modelo del resultado de la comparación
 import 'package:salud_ulv_app/src/core/models/anthropometrics_comparison.dart';
+// UC-304: modelo del historial completo
+import 'package:salud_ulv_app/src/core/models/anthropometrics_history.dart';
 
 abstract class AnthroState {}
 
@@ -11,7 +13,6 @@ class AnthroEmpty extends AnthroState{}
 class AnthroNotLoaded extends AnthroState{}
 class AnthroSaved extends AnthroState{}
 
-class AnthroSyncPendingState extends AnthroState{}
 class AnthroSent extends AnthroState{}
 
 
@@ -48,10 +49,24 @@ class AnthroEvaluated extends AnthroState{
 }
 
 
+// CAMBIO (indicadores): rangos de un registro que solo tiene datos básicos
+class AnthroRangesLoaded extends AnthroState{
+  final Map<String, ({num max, num min})> anthroRanges;
+  AnthroRangesLoaded(this.anthroRanges);
+}
+
+
 // UC-303: resultado de comparar dos registros
 class AnthroCompared extends AnthroState{
   final AnthroComparison comparison;
   AnthroCompared(this.comparison);
+}
+
+
+// UC-304: historial completo; null cuando no hay registros válidos
+class AnthroHistoryLoaded extends AnthroState{
+  final AnthroHistory? history;
+  AnthroHistoryLoaded(this.history);
 }
 
 

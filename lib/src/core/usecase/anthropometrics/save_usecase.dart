@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:salud_ulv_app/src/core/models/anthropometrics.dart';
 // import 'package:salud_ulv_app/src/core/models/anthropometrics_advanced_ranges.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
@@ -23,7 +21,11 @@ class SaveAnthroUsecase implements ISaveAnthroUseCase{
 
     if(!(data.weight! >= ranges['Peso']!.min && data.weight! <= ranges['Peso']!.max)){throw Exception("Peso fuera de los rangos establecidos");} //stndy
 
-    data.bmi ??= (data.weight! / pow(data.height! * 100, 2));
+    // CAMBIO (IMC): se corrigió la fórmula (la altura viene en cm y se debe
+    // dividir entre 100) y ahora también se valida el rango del IMC.
+    data.bmi ??= calculateBmi(weightKg: data.weight!, heightCm: data.height!);
+
+    if(!isBmiInRange(data.bmi!)){throw Exception("IMC fuera de los rangos establecidos");}
 
 
     // Insertion of identifiers

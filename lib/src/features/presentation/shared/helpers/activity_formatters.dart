@@ -30,3 +30,56 @@ String formatSpeedKmh(double? metersPerSecond) {
   if (metersPerSecond == null || !metersPerSecond.isFinite) return '--';
   return '${(metersPerSecond * 3.6).toStringAsFixed(1)} km/h';
 }
+
+// UC-204 · textos de las tarjetas y encabezados del historial completo.
+
+const _monthNames = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+const _weekdayNames = [
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+  'Domingo',
+];
+
+/// "septiembre 2026".
+String formatMonthYear(DateTime date) =>
+    '${_monthNames[date.month - 1]} ${date.year}';
+
+/// Abreviatura de mes: "sep".
+String formatShortMonth(int month) => _monthNames[month - 1].substring(0, 3);
+
+/// Abreviatura de día (1 = lunes): "Lun".
+String formatShortWeekday(int weekday) =>
+    _weekdayNames[weekday - 1].substring(0, 3);
+
+/// "Martes Mañana", "Miércoles Tarde", "Viernes Noche".
+String formatWeekdayMoment(DateTime date) {
+  final moment = date.hour < 12
+      ? 'Mañana'
+      : date.hour < 19
+      ? 'Tarde'
+      : 'Noche';
+  return '${_weekdayNames[date.weekday - 1]} $moment';
+}
+
+/// "00:29" (horas y minutos).
+String formatHoursMinutes(Duration duration) =>
+    '${duration.inHours.toString().padLeft(2, '0')}:'
+    '${(duration.inMinutes % 60).toString().padLeft(2, '0')}';

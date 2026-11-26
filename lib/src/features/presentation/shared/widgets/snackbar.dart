@@ -10,8 +10,10 @@ class CustomSnackBar {
     Color? backgroundColor,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    // CAMBIO: false = esperar a que termine el aviso que se está mostrando.
+    bool replaceCurrent = true,
   }) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (replaceCurrent) ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -27,8 +29,17 @@ class CustomSnackBar {
     );
   }
 
-  static void showSuccess(BuildContext context, String message) {
-    show(context, message: message, backgroundColor: context.colors.success);
+  static void showSuccess(
+    BuildContext context,
+    String message, {
+    bool replaceCurrent = true,
+  }) {
+    show(
+      context,
+      message: message,
+      backgroundColor: context.colors.success,
+      replaceCurrent: replaceCurrent,
+    );
   }
 
   static void showError(BuildContext context, String message) {

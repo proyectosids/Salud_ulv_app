@@ -24,6 +24,12 @@ class Anthropometrics{
     this.whr,
     this.registeredAt
   });
+
+  // CAMBIO (envío): solo se envían a la API los registros con datos avanzados.
+  // La masa de grasa puede ser 0 (es un valor permitido), por eso no se exige
+  // mayor que 0. La API aplica la misma regla.
+  bool get hasAdvancedData =>
+      (smm ?? 0) > 0 && (bodyFatPercentage ?? 0) > 0 && (whr ?? 0) > 0;
 }
 
 
@@ -36,8 +42,21 @@ class Anthropometrics{
 const Map<String, ({num min, num max})> basicAnthroRanges = {
   'Altura': (min: 100, max: 200), 
   'Peso': (min: 30, max: 150), 
-  'IMC': (min: 15, max: 45), 
+  'IMC': (min: 15, max: 45),
 };
+
+// CAMBIO (IMC): cálculo y validación del IMC, compartidos por el caso de uso
+// y la pantalla de registro básico.
+
+/// IMC = peso (kg) / altura (m)², redondeado a un decimal.
+double calculateBmi({required double weightKg, required double heightCm}) {
+  final heightM = heightCm / 100;
+  return double.parse((weightKg / (heightM * heightM)).toStringAsFixed(1));
+}
+
+bool isBmiInRange(double bmi) =>
+    bmi >= basicAnthroRanges['IMC']!.min &&
+    bmi <= basicAnthroRanges['IMC']!.max;
 
 
 
@@ -56,6 +75,16 @@ const Map<String, ({num max, num min})> advancedAnthroRanges = {
   'ICC': (min: 0.5, max: 1.5), // Índice cintura-cadera
 };
 
+
+// CAMBIO (indicadores): posición de un valor respecto a su rango normal. Los
+// límites cuentan como normales, igual que en EvalAnthroUseCase.
+enum AnthroLevel { low, normal, high }
+
+AnthroLevel anthroLevel(num value, ({num min, num max}) range) {
+  if (value < range.min) return AnthroLevel.low;
+  if (value > range.max) return AnthroLevel.high;
+  return AnthroLevel.normal;
+}
 
 class AnthroMetric {
   const AnthroMetric({

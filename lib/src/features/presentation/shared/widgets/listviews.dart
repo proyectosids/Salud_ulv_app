@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:salud_ulv_app/src/core/models/user.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/spacers.dart';
+import 'package:salud_ulv_app/src/core/models/group.dart'; // UC-401
+import 'package:salud_ulv_app/src/core/usecase/group/group_progress.dart'; // UC-402
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart'; // UC-401
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/group_formatters.dart'; // UC-401
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart'; // UC-401
 
 enum RowOrientation { horizontal, vertical }
 
@@ -232,20 +235,23 @@ class CustomListView extends StatelessWidget {
 
 
 
+// UC-402: ranking del grupo en la actividad y el periodo elegidos. De cada
+// compañero solo el nombre y sus cifras; la lista la desplaza la pantalla.
 class MembersList extends StatelessWidget {
-  final List<User> members;
+  final List<RankedMember> ranking;
 
-  const MembersList({super.key, required this.members});
+  const MembersList({super.key, required this.ranking});
 
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
       shrinkWrap: true,
-      // physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.all(context.spacing.md),
-      itemCount: members.length,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(vertical: context.spacing.sm),
+      itemCount: ranking.length,
       itemBuilder: (context, index) {
-        final user = members[index];
+        final entry = ranking[index];
+        final member = entry.member;
 
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(
@@ -253,22 +259,45 @@ class MembersList extends StatelessWidget {
             vertical: 4,
           ),
 
-          leading: const CircleAvatar(child: Icon(Icons.person)),
+          // Quien no tiene registros no ocupa posición.
+          leading: CircleAvatar(
+            child: entry.activity == null
+                ? const Icon(Icons.person)
+                : Text('${index + 1}'),
+          ),
 
           title: Text(
-            '${user.firstname ?? ''} ${user.surname ?? ''} ${user.lastname ?? ''}',
-            maxLines: 1,
+            member.isMe ? '${member.fullName} (tú)' : member.fullName,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
 
-          subtitle: Text(
-            user.userCode ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          trailing: _MemberFigure(entry: entry),
         );
       },
+    );
+  }
+}
+
+class _MemberFigure extends StatelessWidget {
+  final RankedMember entry;
+
+  const _MemberFigure({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final activity = entry.activity;
+    if (activity == null) {
+      return Text('Sin registros', style: TextStyle(color: context.colors.textSecondary));
+    }
+
+    // Se muestra lo que define el orden: pasos en caminata, km en lo demás.
+    return Text(
+      entry.type == ActivityGroupType.walk
+          ? formatSteps(activity.steps ?? 0)
+          : formatKilometers(activity.distanceMeters),
+      style: TextStyle(color: context.colors.textPrimary, fontWeight: FontWeight.w700),
     );
   }
 }

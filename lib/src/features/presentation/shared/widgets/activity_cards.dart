@@ -20,10 +20,15 @@ class ActivitySectionCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
+    this.subtitle,
   });
 
   final String title;
   final Widget child;
+
+  /// CAMBIO (actividad reciente del Home): texto pequeño bajo el título, p. ej.
+  /// la fecha. Sin él la tarjeta se ve como antes.
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +52,12 @@ class ActivitySectionCard extends StatelessWidget {
             fontSize: context.fontsSize.title,
             fontWeight: FontWeight.w700,
           ),
+          if (subtitle != null)
+            CustomTextWidget(
+              label: subtitle!,
+              fontSize: context.fontsSize.caption,
+              color: colors.textSecondary,
+            ),
           SizedBox(height: spacing.md),
           child,
         ],
@@ -67,12 +78,17 @@ class ActivitySummaryContent extends StatelessWidget {
     required this.headline,
     required this.rows,
     this.ringDecimals = 0,
+    this.ringSize = 150,
   });
 
   final num ringAmount;
   final num ringGoal;
   final String ringLabel;
   final int ringDecimals;
+
+  /// CAMBIO (actividad reciente del Home): diámetro del anillo; el grosor y el
+  /// ancho para apilar se ajustan con él.
+  final double ringSize;
 
   /// Texto pequeño sobre el titular, p. ej. "Has completado".
   final String headlineCaption;
@@ -82,9 +98,9 @@ class ActivitySummaryContent extends StatelessWidget {
 
   final List<ActivityStat> rows;
 
-  /// Ancho mínimo para mostrar el anillo junto a los datos (150 del anillo +
-  /// 16 de separación + ~114 para filas legibles).
-  static const _sideBySideMinWidth = 280.0;
+  /// Ancho mínimo para mostrar el anillo junto a los datos: el anillo más 16
+  /// de separación y ~114 para filas legibles.
+  double get _sideBySideMinWidth => ringSize + 130;
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +117,8 @@ class ActivitySummaryContent extends StatelessWidget {
       amount: ringAmount,
       goalAmount: ringGoal,
       label: ringLabel,
-      size: 150,
-      strokeWidth: 12,
+      size: ringSize,
+      strokeWidth: ringSize * 0.08, // 12 con el tamaño normal (150)
       decimals: ringDecimals,
       progressColor: ringColor,
     );
@@ -187,7 +203,15 @@ class ActivitySummaryContent extends StatelessWidget {
 /// Cuadrícula de datos (etiqueta arriba, cifra abajo), 3 por fila. Se adapta
 /// al ancho: sin scroll horizontal ni textos cortados.
 class ActivityStatsGrid extends StatelessWidget {
-  const ActivityStatsGrid({super.key, required this.stats, this.columns = 3});
+  const ActivityStatsGrid({
+    super.key,
+    required this.stats,
+    this.columns = 3,
+    this.valueColor,
+  });
+
+  /// CAMBIO (gráfica de grupos): color de las cifras; sin él, `tertiary`.
+  final Color? valueColor;
 
   final List<ActivityStat> stats;
   final int columns;
@@ -226,7 +250,7 @@ class ActivityStatsGrid extends StatelessWidget {
                         label: stat.value,
                         fontSize: fonts.title,
                         fontWeight: FontWeight.w800,
-                        color: colors.tertiary,
+                        color: valueColor ?? colors.tertiary,
                       ),
                     ),
                   ],

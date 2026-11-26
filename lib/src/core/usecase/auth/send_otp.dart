@@ -10,8 +10,11 @@ class SendOtpUsecase implements ISendOTPUseCase {
 
   @override
   Future<void> execute(String email) async {
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if (!hasConnection) return;
+    // Antes, sin conexión según connectivity_plus, esto terminaba SIN ERROR y la
+    // pantalla mostraba "Código de verificación enviado" sin haber enviado nada.
+    // Ahora se intenta siempre: si de verdad no hay red, la petición falla con
+    // un mensaje claro.
+    await checkConnectionRepo.hasConnection();
 
     await otpRepo.sendOTP(email);
   }

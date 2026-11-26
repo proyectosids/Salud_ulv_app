@@ -25,8 +25,9 @@ class RegisterUserUsecase implements IRegisterMemberUseCase {
 
   @override
   Future<void> execute(User user, String password, int typeID) async {
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if (!hasConnection) return;
+    // Antes, sin conexión según connectivity_plus, salía en silencio y el BLoC
+    // daba por buena la cuenta (Authenticated) sin haberla creado.
+    await checkConnectionRepo.hasConnection();
 
     // sets users last fields
     // user.userUUID = "B6E2C4F8-9A3D-4E1C-8F6B-3D7A2E9C5F14";

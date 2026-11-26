@@ -33,6 +33,14 @@ abstract class IVerifyOTPUseCase{
 }
 
 
+// Renovación de sesión (archivo modificado): cada vez que el usuario abre la app
+// con un token vigente, se cambia por uno nuevo (la sesión dura 21 días de
+// inactividad). Devuelve true si se renovó; nunca lanza.
+abstract class IRefreshSessionUseCase{
+  Future<bool> execute();
+}
+
+
 abstract class ICheckAuthUseCase{
   Future<UserRole?> execute();  // return the proper user type
 }

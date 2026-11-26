@@ -12,7 +12,11 @@ class AppDatabase {
   /// (and update _onCreate with the same change).
   /// 
   // Both db and migration version number have to be the same
-  static const int _version = 5;
+  // UC-202: v6 añade WalkActivity.recordingMode
+  // UC-208: v7 añade la tabla ExerciseGoal (metas de ejercicio)
+  // UC-402: v8 envío por actividad (borrados pendientes y reenvío del historial)
+  // Antropométricos: v9 reenvía los registros completados (datos avanzados)
+  static const int _version = 9;
 
   static Future<Database> get database async {
   try {
@@ -31,6 +35,47 @@ class AppDatabase {
   // Never edit a migration that has already shipped; add a new one instead.
   // ---------------------------------------------------------------------------
   static final Map<int, Future<void> Function(Database db)> _migrations = {
+    // UC-208: metas de ejercicio (una por persona y ejercicio). Es una tabla
+    // nueva: no toca datos existentes. Debe ser idéntica a la de _onCreate.
+    7: (db) async {
+      await _createExerciseGoalTable(db);
+    },
+    // UC-402: el envío semanal marcaba como enviadas las actividades que sumaba;
+    // la API nueva no las tiene, así que se vuelven a enviar una por una.
+    8: (db) async {
+      await _createPendingDeletionTable(db);
+      final existing = await db.query(
+        'sqlite_master',
+        columns: ['name'],
+        where: "type = 'table' AND name IN ('WalkActivity', 'RunningActivity', 'CyclingActivity')",
+      );
+      for (final table in existing) {
+        await db.execute('UPDATE ${table['name']} SET isSynced = 0');
+      }
+    },
+    // Antropométricos: la API anterior ignoraba los datos avanzados de un
+    // registro que ya había llegado solo con los básicos, y la app lo daba por
+    // enviado. Los registros completados (isModified = 1) se envían otra vez;
+    // la API nueva rellena lo que le falte y no cambia lo que ya tenga.
+    9: (db) async {
+      final existing = await db.query(
+        'sqlite_master',
+        columns: ['name'],
+        where: "type = 'table' AND name = 'Anthropometrics'",
+      );
+      if (existing.isNotEmpty) {
+        await db.execute(
+          'UPDATE Anthropometrics SET isSynced = 0 WHERE isModified = 1',
+        );
+      }
+    },
+    // UC-202: cómo se registró cada caminata ('manual' | 'automatic'). Solo es
+    // local (no se envía a la API). Las caminatas anteriores quedan como manual.
+    6: (db) async {
+      await db.execute(
+        "ALTER TABLE WalkActivity ADD COLUMN recordingMode TEXT NOT NULL DEFAULT 'manual'",
+      );
+    },
     5: (db) async {
       await db.execute('''
       CREATE TABLE Anthropometrics_new (
@@ -192,6 +237,8 @@ class AppDatabase {
         steps INTEGER DEFAULT 0,
         avgSteps REAL DEFAULT 0,
 
+        recordingMode TEXT NOT NULL DEFAULT 'manual',
+
         isSynced INTEGER NOT NULL DEFAULT 0,
 
         FOREIGN KEY (userUUID) REFERENCES Users (userUUID) ON DELETE CASCADE
@@ -347,6 +394,38 @@ class AppDatabase {
     await db.execute('''
       CREATE INDEX idx_CyclingActivitySample_activity_timestamp
       ON CyclingActivitySample(activityID, timestamp_ms)
+    ''');
+
+    await _createExerciseGoalTable(db); // UC-208
+    await _createPendingDeletionTable(db); // UC-402
+  }
+
+  // UC-402: actividades ya enviadas que se borraron en el teléfono.
+  static Future<void> _createPendingDeletionTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE PendingActivityDeletion (
+        activityID TEXT PRIMARY KEY NOT NULL,
+        userUUID TEXT NOT NULL,
+        categoryID INTEGER NOT NULL,
+        FOREIGN KEY (userUUID) REFERENCES Users (userUUID) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  // UC-208: metas de ejercicio. Una fila por persona y ejercicio (la llave
+  // primaria compuesta evita duplicados y permite reemplazar al modificar).
+  // La unidad no se guarda: la determina el ejercicio (pasos o km).
+  static Future<void> _createExerciseGoalTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE ExerciseGoal (
+        userUUID TEXT NOT NULL,
+        categoryID INTEGER NOT NULL REFERENCES ActivityCategory(categoryID),
+        target REAL NOT NULL,
+        updatedAt TEXT NOT NULL,
+
+        PRIMARY KEY (userUUID, categoryID),
+        FOREIGN KEY (userUUID) REFERENCES Users (userUUID) ON DELETE CASCADE
+      )
     ''');
   }
 }

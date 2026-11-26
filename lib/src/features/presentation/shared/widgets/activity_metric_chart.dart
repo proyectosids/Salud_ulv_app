@@ -106,8 +106,9 @@ class _ActivityMetricChartState extends State<ActivityMetricChart> {
           child: Row(
             children: [
               for (final metric in available) ...[
-                _MetricChip(
-                  metric: metric,
+                MetricChip(
+                  label: metric.label,
+                  icon: metric.icon,
                   selected: metric.label == selected.label,
                   onTap: () => setState(() => _selectedLabel = metric.label),
                 ),
@@ -172,14 +173,19 @@ class _ActivityMetricChartState extends State<ActivityMetricChart> {
       value.toStringAsFixed(metric.decimals);
 }
 
-class _MetricChip extends StatelessWidget {
-  const _MetricChip({
-    required this.metric,
+// CAMBIO (UC-204): el chip es público para reutilizarlo en el historial
+// completo; recibe la etiqueta y el icono en lugar del dato completo.
+class MetricChip extends StatelessWidget {
+  const MetricChip({
+    super.key,
+    required this.label,
+    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
-  final ActivityChartMetric metric;
+  final String label;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -192,7 +198,7 @@ class _MetricChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: 'Ver ${metric.label}',
+      label: 'Ver $label',
       excludeSemantics: true,
       child: Material(
         color: Colors.transparent,
@@ -215,10 +221,10 @@ class _MetricChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(metric.icon, size: context.iconSize.sm, color: foreground),
+                Icon(icon, size: context.iconSize.sm, color: foreground),
                 SizedBox(width: spacing.xs + 2),
                 Text(
-                  metric.label,
+                  label,
                   style: TextStyle(
                     color: foreground,
                     fontSize: context.fontsSize.caption,

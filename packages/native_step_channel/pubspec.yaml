@@ -1,0 +1,24 @@
+name: native_step_channel
+description: >
+  Canales nativos de Android para la caminata (UC-202): el podómetro
+  (TYPE_STEP_COUNTER / TYPE_STEP_DETECTOR) como EventChannel y el control del
+  wake lock del servicio en segundo plano como MethodChannel. Es un plugin local
+  para que los canales existan en TODOS los motores de Flutter de la app,
+  incluido el del servicio donde corre la caminata.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.azaiulv.native_step_channel
+        pluginClass: NativeStepChannelPlugin

@@ -16,8 +16,9 @@ class VerifyOtpUsecase implements IVerifyOTPUseCase {
 
   @override
   Future<bool?> execute(String otp, String email) async {
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if (!hasConnection) return null;
+    // Antes devolvía null sin conexión y el BLoC fallaba con "Null check
+    // operator used on a null value". Se intenta siempre (ver SendOtpUsecase).
+    await checkConnectionRepo.hasConnection();
 
     final verificationToken = await otpRepo.verificationOTP(otp, email);
     if (verificationToken == null) {

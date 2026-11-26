@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:salud_ulv_app/src/core/config/app_config.dart';
@@ -15,6 +17,31 @@ class AuthHTTPController implements IAuthExtRepo {
 
   final http.Client _client;
   final Uri Function(String path) _apiUri;
+
+  // La API responde 400 {"field": "firstname", "maxLength": 15} cuando un dato no
+  // cabe en la base (antes era un 500 genérico "No fue posible crear la cuenta").
+  static String _invalidDataMessage(String body) {
+    try {
+      final data = jsonDecode(body);
+      final field = data is Map ? data['field'] : null;
+      final maxLength = data is Map ? data['maxLength'] : null;
+      final name = switch (field) {
+        'firstname' => 'El nombre',
+        'surname' => 'El apellido paterno',
+        'lastname' => 'El apellido materno',
+        'email' => 'El correo',
+        'userCode' => 'La matrícula',
+        _ => null,
+      };
+      if (name != null && maxLength != null) {
+        return '$name no puede tener más de $maxLength caracteres.';
+      }
+      if (name != null) return '$name es demasiado largo.';
+    } catch (_) {
+      // cuerpo que no es JSON: se usa el mensaje general
+    }
+    return 'Revisa los datos ingresados e inténtalo nuevamente.';
+  }
 
   @override
   Future<bool> userExists(String userCode, String email) async {
@@ -80,6 +107,7 @@ class AuthHTTPController implements IAuthExtRepo {
       if (request.statusCode != 201) {
         debugPrint(request.statusCode.toString());
         throw AuthRequestException(switch (request.statusCode) {
+          400 => _invalidDataMessage(request.body),
           403 => 'La verificación de correo expiró. Solicita un código nuevo.',
           409 => 'Ya existe una cuenta con ese correo o matrícula.',
           _ => 'No fue posible crear la cuenta. Inténtalo nuevamente.',
@@ -89,7 +117,7 @@ class AuthHTTPController implements IAuthExtRepo {
       return true; // registered in API
     } catch (e) {
       debugPrint(' $e');
-      rethrow;
+      throw AuthRequestException.from(e);
     }
   }
 
@@ -132,7 +160,7 @@ class AuthHTTPController implements IAuthExtRepo {
       return token;
     } catch (e) {
       debugPrint(' $e');
-      rethrow;
+      throw AuthRequestException.from(e);
     }
   }
 
@@ -216,10 +244,54 @@ class AuthHTTPController implements IAuthExtRepo {
       rethrow;
     }
   }
+
+  // Renovación de sesión (método nuevo): la API verifica el token vigente y
+  // devuelve uno nuevo con los datos actuales del usuario.
+  @override
+  Future<String> refreshSession(String authToken) async {
+    // La petición no lleva cuerpo, así que tampoco lleva Content-Type: la API
+    // (Fastify) rechaza un "application/json" con el cuerpo vacío.
+    final response = await _client
+        .post(
+          _apiUri('/auth/refresh'),
+          headers: {'Authorization': 'Bearer $authToken'},
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode != 200) {
+      debugPrint('Session renewal rejected: ${response.statusCode}');
+      throw const AuthRequestException('No se pudo renovar la sesión.');
+    }
+
+    final token = jsonDecode(response.body)['token'];
+    if (token is! String || token.isEmpty) {
+      throw const AuthRequestException('No se pudo renovar la sesión.');
+    }
+    return token;
+  }
 }
 
 class AuthRequestException implements Exception {
   const AuthRequestException(this.message);
+
+  /// Convierte lo que lance la petición en un mensaje para la persona: sin red /
+  /// tiempo agotado se dice claramente; un [AuthRequestException] ya redactado
+  /// se conserva.
+  factory AuthRequestException.from(Object error) {
+    if (error is AuthRequestException) return error;
+    final text = error.toString();
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is http.ClientException ||
+        text.contains('timed out')) {
+      return const AuthRequestException(
+        'No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.',
+      );
+    }
+    return const AuthRequestException(
+      'Ocurrió un problema inesperado. Inténtalo nuevamente.',
+    );
+  }
 
   final String message;
 

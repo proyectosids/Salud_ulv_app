@@ -26,6 +26,13 @@
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 
+		<!-- Mapa 3D (vmap): activa Flutter GPU, la API con la que vmap dibuja el
+		     mapa. Flutter la deja apagada por defecto. Sin esta línea vmap dibuja
+		     igual pero con el lienzo (sin edificios con volumen). Solo activa la
+		     API; no cambia cómo se dibuja el resto de la app. -->
+		<key>FLTEnableFlutterGPU</key>
+		<true/>
+
 		<!-- Local Network Access -->
 		<key>NSLocalNetworkUsageDescription</key>
 		<string>Salud ULV necesita acceder a la red local para conectarse con el servidor durante el desarrollo.</string>
@@ -41,9 +48,35 @@
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Salud ULV usa tu ubicación durante el ejercicio para medir la distancia y evitar registrar movimientos falsos.</string>
 
+		<!-- UC-202 · Fase 2: ubicación "Siempre". Solo se pide si eliges el registro
+		     automático de caminatas en Perfil > Ejercicios: sirve para mantener la app
+		     atenta al movimiento y registrar el recorrido con la app cerrada. -->
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>Salud ULV usa tu ubicación en segundo plano, incluso con la app cerrada, para iniciar y registrar tus caminatas automáticamente si eliges el registro automático en Perfil.</string>
+
 		<!-- Motion -->
 		<key>NSMotionUsageDescription</key>
 		<string>Salud ULV usa los sensores de movimiento durante el ejercicio para estimar pasos y cadencia.</string>
+
+		<!-- UC-202: segundo plano. El modo "location" mantiene la app activa mientras
+		     hay una actividad en curso (iOS muestra el indicador azul de ubicación).
+		     Sin él, iOS suspende la app al salir de ella y la caminata deja de
+		     registrarse. Va junto con AppleSettings en GeolocatorSensor. -->
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>location</string>
+			<!-- UC-207: "fetch" permite que iOS despierte la app para enviar la
+			     sumatoria semanal de actividades (BGAppRefreshTask). -->
+			<string>fetch</string>
+		</array>
+
+		<!-- UC-207: identificador de la tarea del envío semanal. Tiene que ser
+		     el mismo que weeklySyncTaskId (weekly_sync_scheduler.dart) y el
+		     de AppDelegate.swift. -->
+		<key>BGTaskSchedulerPermittedIdentifiers</key>
+		<array>
+			<string>com.azaiulv.saludUlvApp.weeklySummarySync</string>
+		</array>
 
 		<key>UILaunchStoryboardName</key>
 		<string>LaunchScreen</string>

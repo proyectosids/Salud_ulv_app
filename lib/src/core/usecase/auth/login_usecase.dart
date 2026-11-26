@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:salud_ulv_app/src/core/data/source/network/auth_controller.dart';
 import 'package:salud_ulv_app/src/core/models/member.dart';
+import 'package:salud_ulv_app/src/core/models/roles.dart';
 import 'package:salud_ulv_app/src/core/models/user.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/auth_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/user_repo.dart';
@@ -8,6 +10,73 @@ import 'package:salud_ulv_app/src/core/repositories/services/check_connection_re
 import 'package:salud_ulv_app/src/core/repositories/services/token_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/token_storage_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/auth_usecase.dart';
+
+/// Lo que la app necesita saber de la sesión, leído del token que entrega la API.
+///
+/// El token ya NO se da por bueno tal cual: la API puede devolver nombres
+/// vacíos/nulos (cuentas importadas), roles nulos (registro a medias) o roles que
+/// la app no conoce. Antes cualquiera de esos casos hacía fallar el guardado
+/// local DESPUÉS de haber guardado el token, y la persona se quedaba con una
+/// sesión a medias (pantalla "Could not load your account").
+@visibleForTesting
+class SessionFromToken {
+  const SessionFromToken(this.user, this.memberInfo);
+
+  final User user;
+  final MemberInfo memberInfo;
+
+  static SessionFromToken parse(Map<String, dynamic> data) {
+    final tokenUser = data['user'];
+    if (tokenUser is! Map) {
+      throw const AuthRequestException(
+        'La respuesta del servidor no es válida. Inténtalo nuevamente.',
+      );
+    }
+
+    String? text(String key) => tokenUser[key]?.toString();
+
+    final userUUID = text('userUUID');
+    final userCode = text('userCode');
+    if (userUUID == null || userUUID.isEmpty || userCode == null) {
+      throw const AuthRequestException(
+        'La respuesta del servidor no es válida. Inténtalo nuevamente.',
+      );
+    }
+
+    // Roles: solo los que la app conoce. Primero Admin, si no Member. Una cuenta
+    // sin roles (o con roles ajenos) entra como Member en lugar de quedarse fuera.
+    final received = (data['roles'] is List)
+        ? (data['roles'] as List).whereType<String>().toList()
+        : <String>[];
+    final roles = <String>[
+      if (received.contains(RoleStrings.admin)) RoleStrings.admin,
+      if (received.contains(RoleStrings.member)) RoleStrings.member,
+    ];
+    if (roles.isEmpty) roles.add(RoleStrings.member);
+
+    final user = User(
+      userUUID: userUUID,
+      userCode: userCode,
+      // Las columnas locales son NOT NULL: nunca se manda null.
+      firstname: text('firstname') ?? '',
+      surname: text('surname') ?? '',
+      lastname: text('lastname') ?? '',
+      email: text('email') ?? '',
+      currentRole: roles.first,
+      roles: roles,
+      createdAt:
+          DateTime.tryParse(text('createdAt') ?? '') ?? DateTime.now().toUtc(),
+    );
+
+    final memberInfo = MemberInfo(
+      userUUID: userUUID,
+      groupID: (data['groupID'] as num?)?.toInt(),
+      typeID: (data['typeID'] as num?)?.toInt(),
+    );
+
+    return SessionFromToken(user, memberInfo);
+  }
+}
 
 class LoginUsecase implements ILoginUseCase {
   final IAuthExtRepo authRepo;
@@ -28,77 +97,42 @@ class LoginUsecase implements ILoginUseCase {
 
   @override
   Future<void> execute(String input, String password) async {
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if (!hasConnection) throw Exception("No internet");
+    // connectivity_plus a veces dice "sin conexión" con internet funcionando
+    // (VPN, red sin validar...). Antes eso bloqueaba el inicio de sesión con un
+    // "No internet"; ahora solo se deja constancia y se intenta: si de verdad no
+    // hay red, la petición falla con un mensaje claro.
+    if (!await checkConnectionRepo.hasConnection()) {
+      debugPrint('connectivity_plus reports no connection; trying anyway');
+    }
 
     final token = await authRepo.loginWithEmailOrCode(input, password);
 
-    if (token == null || token.isEmpty) return;
+    if (token == null || token.isEmpty) {
+      // Antes salía en silencio y la app avanzaba sin sesión.
+      throw const AuthRequestException(
+        'No fue posible iniciar sesión. Inténtalo nuevamente.',
+      );
+    }
 
-    // final data = tokenRepo.decode(token);
+    // 1) Se lee el token y se guarda TODO lo local...
+    final session = SessionFromToken.parse(tokenRepo.decode(token));
 
-    // final user = User(
-    //   userUUID: data['uuid'],
-    //   userCode: data['userCode'],
-    //   email: data['email'],
-    //   // currentRole: data['currentRole'],
-    //   roles: data['roles'],
-    //   );
+    try {
+      debugPrint('saving user locally');
+      await userRepo.save(session.user);
 
+      debugPrint('saving member info locally');
+      await memberLocalRepo.saveInfo(session.memberInfo);
+    } catch (error) {
+      debugPrint('Local save failed: $error');
+      throw const AuthRequestException(
+        'No se pudo guardar tu cuenta en este teléfono. Cierra la app, ábrela e inténtalo de nuevo.',
+      );
+    }
+
+    // 2) ...y solo entonces el token. Así, si algo falla arriba, no queda una
+    // sesión a medias (token guardado sin usuario local).
     debugPrint('saving token');
     await tokenStorageRepo.saveUserToken(token);
-    final data = tokenRepo.decode(token);
-    debugPrint('decoding token');
-
-    final tokenUser = data['user'];
-    final groupID = data['groupID'];
-    final typeID = data['typeID'];
-    final roles = (data['roles'] as List).cast<String>();
-    final userUUID = tokenUser['userUUID'];
-    
-    final user = User(
-      userUUID: userUUID,
-      userCode: tokenUser['userCode'],
-      firstname: tokenUser['firstname'],
-      surname: tokenUser['surname'],
-      lastname: tokenUser['lastname'],
-      email: tokenUser['email'],
-      currentRole: roles[0],
-      roles: roles,
-      createdAt: DateTime.parse(tokenUser['createdAt'] as String),
-    );
-
-    debugPrint(user.userUUID);
-    debugPrint(user.userCode);
-    debugPrint(user.firstname);
-    debugPrint(user.surname);
-    debugPrint(user.lastname);
-    debugPrint(user.email);
-    debugPrint(user.currentRole);
-    debugPrint(user.roles.toString());
-    debugPrint(user.createdAt!.toIso8601String());
-
-    // debugPrint(user.currentRole);
-
-    debugPrint('before checking useruuid');
-    if (user.userUUID == null) return;
-    // save user from token data
-    debugPrint('saving user locally');
-    await userRepo.save(user);
-
-    // await userRepo.setCurrentRole(userUUID!, roles[0]);
-    // debugPrint("current role set [--------------------------DEBUG--------------------------]");
-    // await userRepo.setRoles(userUUID, roles);
-
-    final memberInfo = MemberInfo(
-      userUUID: user.userUUID,
-      groupID: groupID,
-      typeID: typeID,
-    );
-
-    debugPrint('saving member info locally');
-    await memberLocalRepo.saveInfo(memberInfo);
-
-    return;
   }
 }

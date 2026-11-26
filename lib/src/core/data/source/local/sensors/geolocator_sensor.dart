@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 import 'package:salud_ulv_app/src/core/services/motion_tracking/location_track_filter.dart';
@@ -105,12 +106,36 @@ class GeolocatorSensor implements IGeolocator {
       maximumSpeed: maxExpectedSpeed,
     );
     final stream = Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
+      locationSettings: settingsFor(
         accuracy: setAccuracyLevel(accuracyLevel),
         distanceFilter: distanceFilter,
       ),
     );
     _subscription = stream.listen(_onPosition);
+  }
+
+  // UC-202: ajustes de ubicación según el sistema.
+  //  • iOS: para que la actividad siga registrándose con la app en segundo plano
+  //    hay que pedir actualizaciones en segundo plano (requiere UIBackgroundModes
+  //    "location" en Info.plist), declarar que es una actividad física y no dejar
+  //    que el sistema pause las lecturas por su cuenta.
+  //  • Android: igual que antes; el servicio en primer plano mantiene viva la app.
+  @visibleForTesting
+  static LocationSettings settingsFor({
+    required LocationAccuracy accuracy,
+    required int distanceFilter,
+  }) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      return AppleSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+        activityType: ActivityType.fitness,
+        pauseLocationUpdatesAutomatically: false,
+        showBackgroundLocationIndicator: true,
+        allowBackgroundLocationUpdates: true,
+      );
+    }
+    return LocationSettings(accuracy: accuracy, distanceFilter: distanceFilter);
   }
 
   void _onPosition(Position position) {

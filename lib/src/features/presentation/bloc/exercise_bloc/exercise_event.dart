@@ -16,6 +16,15 @@ class ExerciseGetSamplesEvent extends ExerciseEvent{
 
 class ExerciseGetAllEvent extends ExerciseEvent {}
 
+/// UC-204: pide la ruta de una actividad del historial completo.
+class ExerciseLoadRouteEvent extends ExerciseEvent {
+  final String activityID;
+  ExerciseLoadRouteEvent(this.activityID);
+}
+
+/// Home: pide (o refresca) la actividad reciente de cada ejercicio.
+class ExerciseGetRecentActivitiesEvent extends ExerciseEvent {}
+
 class ExerciseGetSummary extends ExerciseEvent {
   final SummaryPeriod period;
   ExerciseGetSummary(this.period);

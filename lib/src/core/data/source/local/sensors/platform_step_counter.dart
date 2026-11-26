@@ -10,6 +10,15 @@ class PlatformStepCounter implements IPlatformStepCounter {
   Stream<PlatformStepReading> get sessionSteps =>
       _channel.receiveBroadcastStream().map(_readingFromPlatformEvent);
 
+  /// UC-202 · Fase 2: lectura del podómetro mientras NO hay ninguna actividad
+  /// (modo automático escuchando movimiento). Le pide al lado nativo los
+  /// sensores que despiertan al procesador solo cuando hay pasos, para no tenerlo
+  /// despierto todo el día. iOS ignora el argumento. Igual que [sessionSteps],
+  /// cada llamada abre una suscripción nueva y el canal admite solo una a la vez.
+  Stream<PlatformStepReading> get idleSteps => _channel
+      .receiveBroadcastStream({'idle': true})
+      .map(_readingFromPlatformEvent);
+
   PlatformStepReading _readingFromPlatformEvent(Object? event) {
     // Backward-compatible parsing keeps hot-reload/dev sessions from failing
     // if the Dart side reconnects before the native app has been reinstalled.

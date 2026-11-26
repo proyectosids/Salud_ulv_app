@@ -65,8 +65,17 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
   final List<String> stepDescriptions = [
     'Indica cuánto mides actualmente.',
     'Registra tu peso corporal actual.',
-    'Ingresa tu índice de masa corporal.',
+    // CAMBIO (IMC): texto acorde al selector automático/manual.
+    'Elige cómo registrar tu índice de masa corporal.',
   ];
+
+  // CAMBIO (IMC): modo de registro del IMC. Automático por defecto.
+  bool _autoBmi = true;
+
+  double get _calculatedBmi => calculateBmi(
+    weightKg: _weightController.value,
+    heightCm: _heightController.value,
+  );
 
   // ───────────────────────────────────────────────────────
   // Anthropometric values
@@ -121,7 +130,8 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
         Anthropometrics(
           height: _heightController.value.toDouble(),
           weight: _weightController.value.toDouble(),
-          bmi: _bmiController.value.toDouble(),
+          // CAMBIO (IMC): valor calculado o ingresado, según el modo.
+          bmi: _autoBmi ? _calculatedBmi : _bmiController.value.toDouble(),
         ),
       ),
     );
@@ -157,17 +167,112 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
         );
 
       case 2:
-        return NumericRulerPicker(
-          controller: _bmiController,
-          suffix: ' kg/m2',
-          height: 100,
-          step: 0.1,
-          // isCircular: true,
-        );
+        return _buildBmiStep(context);
 
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  // CAMBIO (IMC): paso 3 con selector entre cálculo automático e ingreso
+  // manual. La regla deslizante del modo manual es la misma que ya existía.
+  Widget _buildBmiStep(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(
+              value: true,
+              label: Text('Automático'),
+              icon: Icon(Icons.calculate_outlined),
+            ),
+            ButtonSegment(
+              value: false,
+              label: Text('Manual'),
+              icon: Icon(Icons.edit_outlined),
+            ),
+          ],
+          selected: {_autoBmi},
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            backgroundColor: colors.surface,
+            foregroundColor: colors.textPrimary,
+            selectedBackgroundColor: colors.tertiary,
+            // Texto claro sobre el color seleccionado en ambos temas
+            selectedForegroundColor: isDark
+                ? colors.textPrimary
+                : colors.textAlt,
+          ),
+          onSelectionChanged: (selection) {
+            setState(() {
+              _autoBmi = selection.first;
+            });
+          },
+        ),
+
+        SizedBox(height: spacing.md),
+
+        if (_autoBmi)
+          _buildCalculatedBmi(context)
+        else
+          NumericRulerPicker(
+            controller: _bmiController,
+            suffix: ' kg/m2',
+            height: 100,
+            step: 0.1,
+            // isCircular: true,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCalculatedBmi(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+
+    final bmi = _calculatedBmi;
+    final weight = _weightController.value.toStringAsFixed(1);
+    final heightM = (_heightController.value / 100).toStringAsFixed(2);
+    final range = basicAnthroRanges['IMC']!;
+
+    return Container(
+      padding: EdgeInsets.all(spacing.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(spacing.radiusMd),
+      ),
+      child: Column(
+        children: [
+          CustomTextWidget(
+            label: '${bmi.toStringAsFixed(1)} kg/m2',
+            fontSize: context.fontsSize.headline,
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+          SizedBox(height: spacing.xs),
+          CustomTextWidget(
+            label: 'Calculado: $weight kg ÷ ($heightM m)²',
+            fontSize: context.fontsSize.caption,
+            color: colors.textSecondary,
+          ),
+          if (!isBmiInRange(bmi)) ...[
+            SizedBox(height: spacing.sm),
+            CustomTextWidget(
+              label:
+                  'El IMC está fuera del rango permitido '
+                  '(${range.min} a ${range.max}). Revisa tu altura y peso.',
+              fontSize: context.fontsSize.caption,
+              color: colors.danger,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   // ───────────────────────────────────────────────────────

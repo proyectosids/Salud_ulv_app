@@ -20,6 +20,12 @@
 // Los datos van ordenados por importancia: si Android recorta la línea por
 // falta de ancho, lo que se pierde es lo último (calorías / cadencia).
 // Cuando la actividad está en pausa, el texto empieza con "En pausa".
+//
+// UC-202: si la pausa la hizo la supervisión por falta de movimiento, el texto
+// lo dice ("En pausa por falta de movimiento · Se reanuda al caminar"), y este
+// archivo también arma el texto de los avisos sueltos ([walkEventMessage]).
+
+import 'package:salud_ulv_app/src/core/models/walk_session.dart';
 
 /// Tipo de actividad que se está registrando.
 enum NotificationActivity { walk, running, cycling }
@@ -41,6 +47,7 @@ class ExerciseNotificationData {
     this.currentSpeedMetersPerSecond,
     this.caloriesBurned,
     this.cadence,
+    this.pauseReason = WalkPauseReason.none,
   });
 
   final NotificationActivity activity;
@@ -60,6 +67,10 @@ class ExerciseNotificationData {
   /// o aún es pronto para que sea confiable.
   final double? cadence;
 
+  /// UC-202: por qué está en pausa (si lo está). Con [WalkPauseReason.inactivity]
+  /// el texto avisa que se reanudará sola.
+  final WalkPauseReason pauseReason;
+
   /// Distancia mínima para calcular un promedio con sentido: con pocos metros
   /// recorridos el cociente tiempo/distancia se dispara.
   static const _minDistanceForAverageMeters = 50.0;
@@ -76,6 +87,7 @@ class ExerciseNotificationData {
     'currentSpeed': currentSpeedMetersPerSecond,
     'caloriesBurned': caloriesBurned,
     'cadence': cadence,
+    'pauseReason': pauseReason.name,
   };
 
   factory ExerciseNotificationData.fromMap(Map<dynamic, dynamic> map) {
@@ -90,6 +102,10 @@ class ExerciseNotificationData {
       currentSpeedMetersPerSecond: (map['currentSpeed'] as num?)?.toDouble(),
       caloriesBurned: (map['caloriesBurned'] as num?)?.toDouble(),
       cadence: (map['cadence'] as num?)?.toDouble(),
+      pauseReason: WalkPauseReason.values.firstWhere(
+        (value) => value.name == map['pauseReason'],
+        orElse: () => WalkPauseReason.none,
+      ),
     );
   }
 
@@ -161,6 +177,12 @@ class ExerciseNotificationData {
 
   /// [isTracking] false = actividad en pausa.
   String content({required bool isTracking}) {
+    // UC-202: pausa automática. Se omiten los demás datos porque la línea es
+    // corta y lo útil aquí es saber por qué se detuvo y que se reanuda sola.
+    if (!isTracking && pauseReason == WalkPauseReason.inactivity) {
+      return 'En pausa por falta de movimiento · Se reanuda al caminar';
+    }
+
     final parts = [
       if (!isTracking) 'En pausa',
       ...switch (activity) {
@@ -200,4 +222,98 @@ class ExerciseNotificationData {
 
   static String _formatSpeed(double metersPerSecond) =>
       '${(metersPerSecond * 3.6).toStringAsFixed(1)} km/h';
+}
+
+// ── UC-202 · avisos sueltos de la caminata ──────────────────────────────
+
+/// Título y texto de un aviso del sistema.
+class WalkEventMessage {
+  const WalkEventMessage(this.title, this.body);
+
+  final String title;
+  final String body;
+}
+
+/// UC-202 · Fase 2: texto de la notificación fija de Android cuando el modo
+/// automático está activo y no hay ninguna actividad. Es lo que explica por qué
+/// la app mantiene una notificación permanente (Android la exige a cualquier app
+/// que vigile el movimiento en segundo plano).
+const automaticRecordingTitle = 'Salud ULV';
+const automaticRecordingContent = 'Registro automático de caminatas activo';
+
+/// Aviso que corresponde a un cambio automático de la caminata. null = no hay
+/// nada que mostrar: al reanudarse solo se retira el aviso de pausa.
+WalkEventMessage? walkEventMessage(WalkSessionEvent event) {
+  switch (event) {
+    case WalkAutoStarted():
+      return const WalkEventMessage(
+        'Caminata iniciada',
+        'Se detectó que estás caminando y se está registrando automáticamente.',
+      );
+    case WalkAutoPaused():
+      return const WalkEventMessage(
+        'Caminata en pausa',
+        'En pausa por falta de movimiento. Se reanuda cuando vuelvas a caminar.',
+      );
+    case WalkAutoResumed():
+      return null;
+    case WalkAutoStopped():
+      final why = switch (event.reason) {
+        WalkStopReason.inactivity => 'Se detuvo por falta de movimiento',
+        WalkStopReason.midnight => 'Se cerró al terminar el día',
+      };
+      if (!event.saved) {
+        final detail = event.message;
+        return WalkEventMessage(
+          'Caminata descartada',
+          detail == null ? why : '$why. $detail',
+        );
+      }
+      // Reutiliza el formato de distancia y tiempo de la notificación fija.
+      final totals = ExerciseNotificationData(
+        activity: NotificationActivity.walk,
+        distanceMeters: event.distanceMeters ?? 0,
+        elapsedSeconds: event.elapsed?.inSeconds ?? 0,
+      );
+      return WalkEventMessage(
+        'Caminata guardada',
+        '$why · ${totals.distanceLabel} · ${totals.timeLabel}',
+      );
+  }
+}
+
+// ── Envío de la notificación fija ───────────────────────────────────────
+
+/// Decide cuándo el servicio debe volver a mandar la notificación fija.
+///
+/// Manda al cambiar el texto y, además, repite el mismo texto cada
+/// [refreshEvery] consultas (el servicio consulta una vez por segundo). Así una
+/// actualización que Android no llegara a mostrar se corrige sola, en vez de
+/// quedarse para siempre en "Iniciando..." porque el servicio la daba por
+/// enviada.
+class ServiceNotificationGate {
+  ServiceNotificationGate({this.refreshEvery = 5});
+
+  final int refreshEvery;
+  String? _title;
+  String? _content;
+  int _skipped = 0;
+
+  /// [allowRefresh] false = solo al cambiar el texto (notificación en reposo
+  /// del modo automático: repetirla desharía su prioridad mínima).
+  bool shouldSend(String title, String content, {bool allowRefresh = true}) {
+    final changed = title != _title || content != _content;
+    if (!changed && (!allowRefresh || ++_skipped < refreshEvery)) return false;
+    _title = title;
+    _content = content;
+    _skipped = 0;
+    return true;
+  }
+
+  /// Olvida lo enviado: la siguiente consulta manda siempre.
+  void reset() {
+    _title = null;
+    _content = null;
+    _skipped = 0;
+  }
 }

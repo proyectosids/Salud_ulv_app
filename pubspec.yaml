@@ -57,6 +57,11 @@ dependencies:
   font_awesome_flutter: ^11.0.0
   flutter_map: ^8.3.2
   flutter_map_location_marker: ^10.2.0
+  # Mapas 3D (prueba de dos motores, ambos gratis): vmap (dibuja con Flutter GPU,
+  # MIT) y maplibre (MapLibre Native por FFI, BSD-3). Los usa
+  # shared/widgets/map_3d.dart; el mapa 2D sigue siendo flutter_map.
+  vmap: ^0.31.1
+  maplibre: ^0.4.0
   flutter_polyline_points: ^3.1.0
   latlong2: ^0.9.1
   url_launcher: ^6.3.2
@@ -67,9 +72,19 @@ dependencies:
   dart_jsonwebtoken: ^3.4.1
   flutter_svg: ^2.3.2
   skeletonizer: ^3.0.0
+  # UC-202: podómetro nativo de Android como plugin LOCAL (no es una dependencia
+  # externa). Hace que el canal de pasos exista también en el motor de Flutter del
+  # servicio en segundo plano, que es donde ahora corre la caminata.
+  native_step_channel:
+    path: packages/native_step_channel
+  workmanager: ^0.10.10
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+  # Pruebas del guardado local (UserLocalRepo / migraciones) con SQLite real en
+  # el ordenador, sin teléfono. Solo para pruebas, no entra en la app.
+  sqflite_common_ffi: ^2.4.0+2
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

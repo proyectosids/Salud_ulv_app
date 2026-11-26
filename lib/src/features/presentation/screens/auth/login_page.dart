@@ -78,225 +78,217 @@ class _SignInPageState extends State<_SignInPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BackgroundContainer(
-      stops: [0.5, 0.6],
-      gradientColors: [
-        context.colors.tertiary,
-        context.colors.secondary,
-        // context.colors.primary,
-      ],
-
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          top: true,
-          bottom: true,
-
-          child: BlocListener<LoginBloc, AuthState>(
-            listener: (context, state) {
-              if (state is Authenticated) {
-                // switch (state.currentRole) {
-                //   case 'Member':
-                //     Navigator.of(context).pushReplacementNamed('/home/user');
-                //     break;
-                //   case 'C':
-                //     Navigator.of(context).pushReplacementNamed('/home/coach');
-                //     break;
-                //   case 'A':
-                //     Navigator.of(context).pushReplacementNamed('/home/admin');
-                //     break;
-                //   default:
-                //     Navigator.of(context).pushReplacementNamed('/login');
-                // }
-
-                debugPrint('🚀 NAVEGANDO AL MAIN');
-
-                // Navigator.pushReplacement(
-                //   context,
-                //   MaterialPageRoute(builder: (context) => MainWrapper()),
-                // );
-
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MainWrapper()),
-                  (route) => false,
-                );
-              }
-              if (state is AuthError) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(state.message)));
-              }
-            },
-
-            child: BlocBuilder<LoginBloc, AuthState>(
-              builder: (context, state) {
-                return Padding(
-                  padding: const EdgeInsets.all(15),
-                  child: SingleChildScrollView(
-                    child: Form(
-                      key: _formKey,
-
-                      child: Column(
-                        mainAxisAlignment: .center,
-                        crossAxisAlignment: .start,
-                        mainAxisSize: .min,
-                        children: [
-                          SizedBox(height: context.spacing.xxl),
-
-                          CustomTextWidget(
-                            label: "¡Hola de Nuevo!",
-                            color: context.colors.textSecondary,
-                            fontSize: context.fontsSize.display,
-                            fontWeight: FontWeight.w700,
-                          ),
-
-                          SizedBox(height: context.spacing.sm),
-
-                          CustomTextWidget(
-                            label: "Bienvenido de regreso a Salud ULV",
-                            color: context.colors.textSecondary,
-                            fontSize: context.fontsSize.body,
-                            // fontWeight: FontWeight.w700,
-                          ),
-
-                          SizedBox(height: context.spacing.xl),
-
-                          BackgroundContainer(
-                            // fullWidth: true,
-                            pHeight: 500,
-                            child: Column(
-                              children: [
-                                CustomTextWidget(
-                                  label: "Inicia sesión",
-                                  fontSize: context.fontsSize.title,
-                                  fontWeight: .w700,
+    return Scaffold(
+      backgroundColor: context.colors.background,
+      body: SafeArea(
+        top: true,
+        bottom: true,
+        // left: true,
+    
+        child: BlocListener<LoginBloc, AuthState>(
+          listener: (context, state) {
+            if (state is Authenticated) {
+              // switch (state.currentRole) {
+              //   case 'Member':
+              //     Navigator.of(context).pushReplacementNamed('/home/user');
+              //     break;
+              //   case 'C':
+              //     Navigator.of(context).pushReplacementNamed('/home/coach');
+              //     break;
+              //   case 'A':
+              //     Navigator.of(context).pushReplacementNamed('/home/admin');
+              //     break;
+              //   default:
+              //     Navigator.of(context).pushReplacementNamed('/login');
+              // }
+    
+              debugPrint('🚀 NAVEGANDO AL MAIN');
+    
+              // Navigator.pushReplacement(
+              //   context,
+              //   MaterialPageRoute(builder: (context) => MainWrapper()),
+              // );
+    
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const MainWrapper()),
+                (route) => false,
+              );
+            }
+            if (state is AuthError) {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(state.message)));
+            }
+          },
+    
+          child: BlocBuilder<LoginBloc, AuthState>(
+            builder: (context, state) {
+              return Padding(
+                padding: EdgeInsets.all(context.spacing.md),
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: _formKey,
+    
+                    child: Column(
+                      mainAxisAlignment: .center,
+                      crossAxisAlignment: .start,
+                      mainAxisSize: .min,
+                      children: [
+                        SizedBox(height: context.spacing.xxl),
+    
+                        CustomTextWidget(
+                          label: "¡Hola de Nuevo!",
+                          color: context.colors.textSecondary,
+                          fontSize: context.fontsSize.display,
+                          fontWeight: FontWeight.w700,
+                        ),
+    
+                        SizedBox(height: context.spacing.sm),
+    
+                        CustomTextWidget(
+                          label: "Bienvenido de regreso a Salud ULV",
+                          color: context.colors.textSecondary,
+                          fontSize: context.fontsSize.body,
+                          // fontWeight: FontWeight.w700,
+                        ),
+    
+                        SizedBox(height: context.spacing.xl),
+    
+                        BackgroundContainer(
+                          // fullWidth: true,
+                          pHeight: 500,
+                          child: Column(
+                            children: [
+                              CustomTextWidget(
+                                label: "Inicia sesión",
+                                fontSize: context.fontsSize.title,
+                                fontWeight: .w700,
+                              ),
+                              SizedBox(height: context.spacing.md),
+    
+                              CustomTextFormField(
+                                label: "Matrícula o correo electrónico",
+                                controller: _inputController,
+                                prefixIcon: FontAwesomeIcons.at,
+                                validator: (v) => inputValidator(
+                                  v,
+                                  "Porfavor ingresa un identificador",
                                 ),
-                                SizedBox(height: context.spacing.md),
-
-                                CustomTextFormField(
-                                  label: "Matrícula o correo electrónico",
-                                  controller: _inputController,
-                                  prefixIcon: FontAwesomeIcons.at,
-                                  validator: (v) => inputValidator(
-                                    v,
-                                    "Porfavor ingresa un identificador",
+                              ),
+                              SizedBox(height: context.spacing.md),
+    
+                              CustomPasswordField(
+                                label: "Contraseña",
+                                controller: _passwordController,
+                                validator: (v) => inputValidator(
+                                  v,
+                                  "Porfavor ingresa tu contraseña",
+                                ),
+                              ),
+                              SizedBox(height: context.spacing.xxl),
+    
+                              state is AuthLoading
+                                  ? const CircularProgressIndicator()
+                                  : SimpleButton(
+                                      label: "Entrar",
+                                      fullWidth: true,
+                                      textColor: context.colors.onTertiary,
+                                      color: context.colors.tertiary,
+                                      onPressed: () => _onSubmit(context),
+                                    ),
+    
+                              SizedBox(height: context.spacing.lg),
+    
+                              Row(
+                                mainAxisAlignment: .center,
+                                children: [
+                                  CustomTextWidget(
+                                    label: "¿Has olvidado tu contraseña?",
+                                    fontSize: context.fontsSize.caption,
                                   ),
-                                ),
-                                SizedBox(height: context.spacing.md),
-
-                                CustomPasswordField(
-                                  label: "Contraseña",
-                                  controller: _passwordController,
-                                  validator: (v) => inputValidator(
-                                    v,
-                                    "Porfavor ingresa tu contraseña",
+                                  SizedBox(width: context.spacing.xs),
+    
+                                  GestureDetector(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => const ChangePwPage(),
+                                      ),
+                                    ),
+                                    child: CustomTextWidget(
+                                      label: "Restablecela",
+                                      fontSize: context.fontsSize.caption,
+                                      color: context.colors.success,
+                                    ),
                                   ),
-                                ),
-                                SizedBox(height: context.spacing.xxl),
-
-                                state is AuthLoading
-                                    ? const CircularProgressIndicator()
-                                    : SimpleButton(
-                                        label: "Entrar",
-                                        fullWidth: true,
-                                        textColor: context.colors.onTertiary,
-                                        color: context.colors.tertiary,
-                                        onPressed: () => _onSubmit(context),
+                                ],
+                              ),
+    
+    
+                              SizedBox(height: context.spacing.sm),
+                              Row(
+                                mainAxisAlignment: .center,
+                                children: [
+                                  CustomTextWidget(
+                                    label: "¿No tienes una cuenta?",
+                                    fontSize: context.fontsSize.caption,
+                                  ),
+                                  SizedBox(width: context.spacing.xs),
+    
+                                  GestureDetector(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => SignUpPage(),
                                       ),
-
-                                SizedBox(height: context.spacing.lg),
-
-                                Row(
-                                  mainAxisAlignment: .center,
-                                  children: [
-                                    CustomTextWidget(
-                                      label: "¿Has olvidado tu contraseña?",
+                                    ),
+                                    child: CustomTextWidget(
+                                      label: "Registrate",
                                       fontSize: context.fontsSize.caption,
+                                      color: context.colors.success,
                                     ),
-                                    SizedBox(width: context.spacing.xs),
-
-                                    GestureDetector(
-                                      onTap: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => const ChangePwPage(),
-                                        ),
-                                      ),
-                                      child: CustomTextWidget(
-                                        label: "Restablecela",
-                                        fontSize: context.fontsSize.caption,
-                                        color: context.colors.success,
-                                      ),
+                                  ),
+                                ],
+                              ),
+    
+                              // SizedBox(height: context.spacing.xl,),
+                              SizedBox(height: context.spacing.xxl),
+                              SizedBox(height: context.spacing.xxl),
+    
+                              Column(
+                                mainAxisAlignment: .center,
+                                children: [
+                                  CustomTextWidget(
+                                    label:
+                                        "Al iniciar sesión con una cuenta, esta aceptando nuestra ",
+                                    fontSize: context.fontsSize.details,
+                                  ),
+                                  SizedBox(width: context.spacing.xs),
+    
+                                  GestureDetector(
+                                    onTap: () => launchUrls(
+                                      'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
                                     ),
-                                  ],
-                                ),
-
-
-                                SizedBox(height: context.spacing.sm),
-                                Row(
-                                  mainAxisAlignment: .center,
-                                  children: [
-                                    CustomTextWidget(
-                                      label: "¿No tienes una cuenta?",
-                                      fontSize: context.fontsSize.caption,
-                                    ),
-                                    SizedBox(width: context.spacing.xs),
-
-                                    GestureDetector(
-                                      onTap: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => SignUpPage(),
-                                        ),
-                                      ),
-                                      child: CustomTextWidget(
-                                        label: "Registrate",
-                                        fontSize: context.fontsSize.caption,
-                                        color: context.colors.success,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                                // SizedBox(height: context.spacing.xl,),
-                                SizedBox(height: context.spacing.xxl),
-                                SizedBox(height: context.spacing.xxl),
-
-                                Column(
-                                  mainAxisAlignment: .center,
-                                  children: [
-                                    CustomTextWidget(
-                                      label:
-                                          "Al iniciar sesión con una cuenta, esta aceptando nuestra ",
+    
+                                    child: CustomTextWidget(
+                                      label: "Politica de Privacidad.",
                                       fontSize: context.fontsSize.details,
+                                      color: context.colors.textPrimary,
+                                      fontWeight: .w700,
                                     ),
-                                    SizedBox(width: context.spacing.xs),
-
-                                    GestureDetector(
-                                      onTap: () => launchUrls(
-                                        'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
-                                      ),
-
-                                      child: CustomTextWidget(
-                                        label: "Politica de Privacidad.",
-                                        fontSize: context.fontsSize.details,
-                                        color: context.colors.textPrimary,
-                                        fontWeight: .w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

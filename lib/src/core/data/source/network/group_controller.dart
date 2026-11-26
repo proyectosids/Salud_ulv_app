@@ -8,10 +8,15 @@ import 'package:salud_ulv_app/src/core/models/group.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/group_repo.dart';
 import 'package:salud_ulv_app/src/core/data/DTOs/group_dto.dart';
 
+// UC-401 (cambios): los errores salen como GroupRequestException; "mi grupo"
+// se pide a /groups/me; operaciones de los grupos de actividad.
+
 class GroupController implements IGroupRepo {
   final http.Client _client;
   final AuthenticatedHeadersProvider _headersProvider;
   final Uri Function(String path) _apiUri;
+
+  static const _timeout = Duration(seconds: 10);
 
   GroupController({
     http.Client? client,
@@ -25,103 +30,93 @@ class GroupController implements IGroupRepo {
 
   @override
   Future<List<IGroup>?> getGroupsList(int typeID) async {
-    try {
-      final response = await _client
-          .get(
-            _apiUri('/groups/get/$typeID'),
-            headers: await _headersProvider.json(),
-          )
-          .timeout(
-            Duration(seconds: 10),
-            onTimeout: () {
-              throw Exception('Request timed out');
-            },
-          );
+    final body = await _send(
+      (headers) =>
+          _client.get(_apiUri('/groups/get/$typeID'), headers: headers),
+    );
 
-      if (response.statusCode != 200) {
-        debugPrint(response.statusCode.toString());
-        throw Exception('Couldnt load group info');
-      }
-
-      final body = jsonDecode(response.body);
-      // debugPrint('Data from api: ${body['data']}');
-
-      debugPrint('before converting api data');
-
-      final data = (body['data'] as List)
-          .map(
-            (item) =>
-                GroupDTO.fromJson(item as Map<String, dynamic>).toDomain(),
-          )
-          .toList();
-
-      return data;
-    } catch (e) {
-      rethrow;
-    }
+    return (body['data'] as List)
+        .map(
+          (item) =>
+              GroupDTO.fromJson(item as Map<String, dynamic>).toDomain(),
+        )
+        .toList();
   }
 
   @override
   Future<void> joinGroup(String userUUID, int groupID) async {
-    try {
-      final response = await _client
-          .post(
-            _apiUri('/groups/add'),
-
-            headers: await _headersProvider.json(),
-
-            // El backend obtiene el usuario del JWT. `userUUID` se conserva
-            // en la interfaz por compatibilidad, pero no se envia por red.
-            body: jsonEncode({"groupID": groupID}),
-          )
-          .timeout(
-            Duration(seconds: 15),
-            onTimeout: () {
-              throw Exception('Request timed out');
-            },
-          );
-
-      debugPrint('En http para api: datos enviados');
-
-      if (response.statusCode != 201) {
-        debugPrint(response.statusCode.toString());
-        throw Exception('Couldnt register member to a group');
-      }
-
-      return;
-    } catch (e) {
-      rethrow;
-    }
+    // El backend obtiene el usuario del JWT. `userUUID` se conserva en la
+    // interfaz por compatibilidad, pero no se envia por red.
+    await _send(
+      (headers) => _client.post(
+        _apiUri('/groups/add'),
+        headers: headers,
+        body: jsonEncode({"groupID": groupID}),
+      ),
+      expectedStatus: 201,
+    );
   }
 
   @override
-  Future<IGroup?> getMemberGroup(int groupID) async {
-    try {
-      final response = await _client
-          .get(
-            _apiUri('/groups/get/members/$groupID'),
-            headers: await _headersProvider.json(),
-          )
-          .timeout(
-            Duration(seconds: 20),
-            onTimeout: () {
-              throw Exception('Request timed out');
-            },
-          );
+  Future<MyGroups> getMyGroups() async {
+    final body = await _send(
+      (headers) => _client.get(_apiUri('/groups/me'), headers: headers),
+    );
+    return MyGroupsDTO.fromJson(body['data'] as Map<String, dynamic>);
+  }
 
-      if (response.statusCode != 200) {
-        debugPrint(response.statusCode.toString());
-        throw Exception('Couldnt load group info');
+  @override
+  Future<List<ActivityGroup>> getActivityGroups() async {
+    final body = await _send(
+      (headers) => _client.get(_apiUri('/groups/activity'), headers: headers),
+    );
+    return (body['data'] as List)
+        .map((item) => ActivityGroupDTO.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> joinActivityGroup(int activityGroupID) async {
+    await _send(
+      (headers) => _client.put(
+        _apiUri('/groups/activity'),
+        headers: headers,
+        body: jsonEncode({"activityGroupID": activityGroupID}),
+      ),
+    );
+  }
+
+  @override
+  Future<void> leaveActivityGroup() async {
+    await _send(
+      // Sin cuerpo no se anuncia JSON: la API rechaza un JSON vacío.
+      (headers) => _client.delete(
+        _apiUri('/groups/activity'),
+        headers: {...headers}..remove('Content-Type'),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> _send(
+    Future<http.Response> Function(Map<String, String> headers) request, {
+    int expectedStatus = 200,
+  }) async {
+    try {
+      final headers = await _headersProvider.json();
+      final response = await request(headers).timeout(_timeout);
+
+      if (response.statusCode != expectedStatus) {
+        debugPrint('Grupos: la API respondió ${response.statusCode}');
+        throw GroupRequestException.fromResponse(
+          response.statusCode,
+          response.body,
+        );
       }
 
-      final body = jsonDecode(response.body);
-      final data = GroupDTO.fromJson(body['data']).toDomain();
-
-      debugPrint('Sending data to use case');
-      return data;
-    } catch (e) {
-      debugPrint(e.toString());
-      rethrow;
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (error) {
+      debugPrint('Grupos: $error');
+      throw GroupRequestException.from(error);
     }
   }
 }

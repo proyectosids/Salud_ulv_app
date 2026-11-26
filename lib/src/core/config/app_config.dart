@@ -11,6 +11,17 @@ abstract final class AppConfig {
   static String get otpVerifyPath =>
       dotenv.get('OTP_VERIFY_PATH', fallback: '/auth/otp/verify');
 
+  // SOLO PARA PROBAR EN EL TELÉFONO. Con WEEKLY_SYNC_TEST_MODE=true en el .env
+  // (nombre heredado del envío semanal), el envío programado de actividades se
+  // ejecuta cada 15 minutos en vez de a las 12 am. En release se ignora.
+  static bool get syncTestMode =>
+      !kReleaseMode &&
+      dotenv
+              .get('WEEKLY_SYNC_TEST_MODE', fallback: 'false')
+              .trim()
+              .toLowerCase() ==
+          'true';
+
   static Uri apiUri(String path) {
     if (_apiUrl.isEmpty) {
       throw StateError(

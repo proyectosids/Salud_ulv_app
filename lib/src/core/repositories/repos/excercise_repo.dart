@@ -15,6 +15,3 @@ abstract class IExerciseLocalRepo{
   // Future<void> deleteAll(String userUUID);
 }
 
-abstract class IExerciseExtRepo {
-  Future<void> send(IPhysicalActivity? exercise);
-}

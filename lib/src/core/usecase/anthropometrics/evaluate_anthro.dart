@@ -30,7 +30,15 @@ class EvalAnthroUseCase implements ICheckAnthroUseCase {
 
     final anthroData = await anthroRepo.getById(userUUID, anthropometricID);
     if (anthroData == null) return (null, null);
-    if(anthroData.smm == 0) return (null, null);
+
+    // Mismo formato de salida que antes: la interfaz no cambia.
+    final ranges = <String, ({num max, num min})>{
+      for (final m in metrics.values) m.key: (min: m.min, max: m.max),
+    };
+
+    // CAMBIO (indicadores): sin datos avanzados se devuelven los rangos (el
+    // indicador de IMC los necesita según el sexo), pero no las alertas.
+    if(anthroData.smm == 0) return (ranges, null);
 
     final Map<String, num> dataMap = {
       'Masa Músculo Esquelética': anthroData.smm!,
@@ -38,11 +46,6 @@ class EvalAnthroUseCase implements ICheckAnthroUseCase {
       'Porcentaje grasa': anthroData.bodyFatPercentage!,
       'IMC': anthroData.bmi!,
       'ICC': anthroData.whr!,
-    };
-
-    // Mismo formato de salida que antes: la interfaz no cambia.
-    final ranges = <String, ({num max, num min})>{
-      for (final m in metrics.values) m.key: (min: m.min, max: m.max),
     };
 
     final alertValues = <String, num>{};

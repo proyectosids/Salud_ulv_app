@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:latlong2/latlong.dart'; // UC-204
 import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_event.dart';
 
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_state.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/route_points.dart'; // UC-204
 
 class ExerciseGetRecentBloc extends Bloc<ExerciseEvent, ExerciseState> {
   final IGetRecentExerciseUseCase recentExerciseUseCase;
@@ -50,6 +52,27 @@ class ExerciseGetRecentSamplesBloc extends Bloc<ExerciseEvent, ExerciseState> {
 
 
 
+/// Home: actividad reciente de cada ejercicio.
+class ExerciseGetRecentActivitiesBloc
+    extends Bloc<ExerciseEvent, ExerciseState> {
+  final IGetRecentActivitiesUseCase recentActivitiesUseCase;
+
+  ExerciseGetRecentActivitiesBloc({required this.recentActivitiesUseCase})
+    : super(ExerciseInitial()) {
+    on<ExerciseGetRecentActivitiesEvent>((event, emit) async {
+      try {
+        // Al refrescar se conserva lo que ya se ve (sin parpadeo).
+        if (state is! ExerciseRecentActivitiesLoaded) emit(ExerciseLoading());
+        final data = await recentActivitiesUseCase.execute();
+        emit(ExerciseRecentActivitiesLoaded(data));
+      } catch (e) {
+        debugPrint(e.toString());
+        emit(ExerciseError('No se pudo cargar la actividad reciente'));
+      }
+    });
+  }
+}
+
 class ExerciseGetSamplesBLoc extends Bloc<ExerciseEvent, ExerciseState> {
   final IGetSamplesUseCase getRecentSamplesUseCase;
 
@@ -86,6 +109,43 @@ class ExerciseGetAllBLoc extends Bloc<ExerciseEvent, ExerciseState> {
   }
 }
 
+/// UC-204: rutas de las miniaturas del historial completo. Cada tarjeta pide la
+/// suya al aparecer; solo se guardan unas pocas coordenadas por actividad.
+class ExerciseRoutesBloc extends Bloc<ExerciseEvent, ExerciseState> {
+  final IGetSamplesUseCase getSamplesUseCase;
+  final Set<String> _requested = {};
+
+  static const _maxPoints = 120;
+
+  ExerciseRoutesBloc({required this.getSamplesUseCase})
+    : super(ExerciseRoutesLoaded(const {})) {
+    on<ExerciseLoadRouteEvent>((event, emit) async {
+      if (!_requested.add(event.activityID)) return;
+
+      var points = <LatLng>[];
+      try {
+        final samples = await getSamplesUseCase.execute(event.activityID);
+        points = _thin(validRoutePoints(samples ?? const []));
+      } catch (e) {
+        // La tarjeta muestra su icono de "sin ruta".
+        debugPrint(e.toString());
+      }
+
+      final current = (state as ExerciseRoutesLoaded).routes;
+      emit(ExerciseRoutesLoaded({...current, event.activityID: points}));
+    });
+  }
+
+  static List<LatLng> _thin(List<LatLng> points) {
+    if (points.length <= _maxPoints) return points;
+    final step = (points.length / _maxPoints).ceil();
+    return [
+      for (var i = 0; i < points.length - 1; i += step) points[i],
+      points.last,
+    ];
+  }
+}
+
 class ExerciseSummaryBloc extends Bloc<ExerciseEvent, ExerciseState> {
   final IGetExerciseSummary getExerciseSummary;
 
@@ -104,19 +164,3 @@ class ExerciseSummaryBloc extends Bloc<ExerciseEvent, ExerciseState> {
   }
 }
 
-class SendExerciseBloc extends Bloc<ExerciseEvent, ExerciseState> {
-  final ISendExerciseUseCase sendExerciseUseCase;
-
-  SendExerciseBloc({required this.sendExerciseUseCase})
-    : super(ExerciseInitial()) {
-    on<ExerciseSyncPending>((event, emit) async {
-      try {
-        final sentAny = await sendExerciseUseCase.execute();
-        emit(sentAny ? ExerciseSent() : ExerciseInitial());
-      } catch (error) {
-        debugPrint('No se pudieron sincronizar las actividades: $error');
-        emit(ExerciseError('No se pudieron sincronizar las actividades'));
-      }
-    });
-  }
-}

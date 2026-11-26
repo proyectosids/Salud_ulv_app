@@ -1,8 +1,21 @@
+// INVITADO DESACTIVADO (2026-11-26)
+// "Entrar como invitado" contradice la regla de negocio; se había puesto
+// mientras fallaba el inicio de sesión. Se comentó (no se borró):
+//   1) los imports de MemberLocalRepo y LoginGuestUsecase,
+//   2) el BlocProvider de LoginGuestBloc,
+//   3) su BlocListener,
+//   4) el texto "Entrar como invitado" y el espacio que lo separaba.
+// Para reactivarlo, quita el comentario a los bloques marcados con
+// "INVITADO DESACTIVADO". El caso de uso, el bloc y el rol Guest siguen igual.
+// Quita también la llamada a _closeGuestSession en main.dart: cierra al abrir
+// la app cualquier sesión de invitado.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:salud_ulv_app/src/core/data/source/local/sqflite/member_repo.dart';
+// INVITADO DESACTIVADO
+// import 'package:salud_ulv_app/src/core/data/source/local/sqflite/member_repo.dart';
 import 'package:salud_ulv_app/src/core/usecase/auth/check_auth_usecase.dart';
-import 'package:salud_ulv_app/src/core/usecase/auth/login_guest_usecase.dart';
+// INVITADO DESACTIVADO
+// import 'package:salud_ulv_app/src/core/usecase/auth/login_guest_usecase.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/login_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/sign_up_page.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
@@ -38,16 +51,17 @@ class SplashPage extends StatelessWidget {
           ),
         ),
 
-        BlocProvider(
-          create: (context) => LoginGuestBloc(
-            loginGuestUseCase: LoginGuestUsecase(
-              TokenHandler(),
-              TokenStorage(),
-              UserLocalRepo(),
-              MemberLocalRepo(),
-            ),
-          ),
-        ),
+        // INVITADO DESACTIVADO
+        // BlocProvider(
+        //   create: (context) => LoginGuestBloc(
+        //     loginGuestUseCase: LoginGuestUsecase(
+        //       TokenHandler(),
+        //       TokenStorage(),
+        //       UserLocalRepo(),
+        //       MemberLocalRepo(),
+        //     ),
+        //   ),
+        // ),
       ],
 
       child: const _SplashPage(),
@@ -119,21 +133,22 @@ class _SplashPageState extends State<_SplashPage> {
                 },
               ),
 
-              BlocListener<LoginGuestBloc, AuthState>(
-                listener: ((context, state) {
-                  if (state is Authenticated) {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const MainWrapper()),
-                    );
-                  }
-
-                  if (state is AuthError) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(state.message)));
-                  }
-                }),
-              ),
+              // INVITADO DESACTIVADO
+              // BlocListener<LoginGuestBloc, AuthState>(
+              //   listener: ((context, state) {
+              //     if (state is Authenticated) {
+              //       Navigator.of(context).pushReplacement(
+              //         MaterialPageRoute(builder: (_) => const MainWrapper()),
+              //       );
+              //     }
+              //
+              //     if (state is AuthError) {
+              //       ScaffoldMessenger.of(
+              //         context,
+              //       ).showSnackBar(SnackBar(content: Text(state.message)));
+              //     }
+              //   }),
+              // ),
             ],
 
             child: Padding(
@@ -235,21 +250,22 @@ class _SplashPageState extends State<_SplashPage> {
                             },
                           ),
 
-                          SizedBox(height: context.spacing.md),
-
-                          Align(
-                            alignment: .center,
-                            child: GestureDetector(
-                              onTap: () => context.read<LoginGuestBloc>().add(
-                                LoginGuestEvent(),
-                              ),
-                              child: CustomTextWidget(
-                                label: 'Entrar como invitado',
-                                fontSize: context.fontsSize.caption,
-                                color: context.colors.textAlt,
-                              ),
-                            ),
-                          ),
+                          // INVITADO DESACTIVADO
+                          // SizedBox(height: context.spacing.md),
+                          //
+                          // Align(
+                          //   alignment: .center,
+                          //   child: GestureDetector(
+                          //     onTap: () => context.read<LoginGuestBloc>().add(
+                          //       LoginGuestEvent(),
+                          //     ),
+                          //     child: CustomTextWidget(
+                          //       label: 'Entrar como invitado',
+                          //       fontSize: context.fontsSize.caption,
+                          //       color: context.colors.textAlt,
+                          //     ),
+                          //   ),
+                          // ),
                           SizedBox(height: context.spacing.md),
                         ],
                       ),

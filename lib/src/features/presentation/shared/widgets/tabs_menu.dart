@@ -18,6 +18,7 @@ class TabbedContainer extends StatefulWidget {
     this.onChanged,
     this.color,
     this.scrollableTabs = false,
+    this.expandPage = false,
   }) : assert(pages.length > 0, 'Provide at least one page');
 
   final List<TabPage> pages;
@@ -31,6 +32,11 @@ class TabbedContainer extends StatefulWidget {
   /// Set to true if you have many/long titles. Tabs then scroll
   /// horizontally instead of sharing the width equally.
   final bool scrollableTabs;
+
+  /// CAMBIO (UC-204): la página ocupa el alto restante, para que tenga su propio
+  /// scroll y las pestañas queden fijas. Requiere un alto acotado; sin él (valor
+  /// por defecto) el contenedor se ajusta a su contenido, como antes.
+  final bool expandPage;
 
   @override
   State<TabbedContainer> createState() => _TabbedContainerState();
@@ -58,6 +64,17 @@ class _TabbedContainerState extends State<TabbedContainer> {
         ),
     ];
 
+    // Active page
+    final Widget page = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: KeyedSubtree(
+        key: ValueKey(_index),
+        child: widget.expandPage
+            ? SizedBox.expand(child: widget.pages[_index].child)
+            : widget.pages[_index].child,
+      ),
+    );
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(spacing.sm),
@@ -68,7 +85,7 @@ class _TabbedContainerState extends State<TabbedContainer> {
         // boxShadow: context.shadows.boxShadow,
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: widget.expandPage ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Tab buttons
@@ -81,14 +98,7 @@ class _TabbedContainerState extends State<TabbedContainer> {
             Row(children: [for (final b in buttons) Expanded(child: b)]),
           SizedBox(height: spacing.md),
 
-          // Active page
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: KeyedSubtree(
-              key: ValueKey(_index),
-              child: widget.pages[_index].child,
-            ),
-          ),
+          if (widget.expandPage) Expanded(child: page) else page,
         ],
       ),
     );

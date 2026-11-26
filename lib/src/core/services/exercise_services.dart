@@ -198,6 +198,19 @@ double calculateStepsPerMinute(int steps, Duration time) {
   return stepsPerMinute;
 }
 
+// UC-202: cadencia promedio (pasos/min) para pantalla y notificación. La usan la
+// app y el servicio en segundo plano, por eso vive aquí. Null si la actividad
+// no cuenta pasos (ciclismo) o aún es muy pronto: con pocos segundos la cifra
+// es ruido.
+double? averageCadence({
+  required int? steps,
+  required Duration elapsed,
+  int minimumSeconds = 10,
+}) {
+  if (steps == null || elapsed.inSeconds < minimumSeconds) return null;
+  return calculateStepsPerMinute(steps, elapsed);
+}
+
 double valueByTime(List<num> values, int timeInSeconds) {
   if (values.isEmpty) return 0.0;
 

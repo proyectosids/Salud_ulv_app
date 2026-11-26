@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:latlong2/latlong.dart'; // UC-204
 import 'package:salud_ulv_app/src/core/models/exercises.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart'; // UC-204
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/fomaters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_thumbnail.dart'; // UC-204
 
 class RecordListPaginator extends StatelessWidget {
   const RecordListPaginator({
@@ -92,15 +95,13 @@ class ActivityCard extends StatelessWidget {
 
   // ───────── Configuración por tipo ─────────
 
-  FaIconData get _icon => switch (activity) {
-    Walk() => FontAwesomeIcons.personWalking,
-    Running() => FontAwesomeIcons.personRunning,
-    Cycling() => FontAwesomeIcons.personBiking,
-    _ => FontAwesomeIcons.dumbbell,
-  };
+  FaIconData get _icon => _activityIcon(activity);
 
+  // UC-202: las caminatas indican cómo se registraron (Automática / Manual); el
+  // resto del formato de la tarjeta no cambia.
   String get _label => switch (activity) {
-    Walk() => 'Caminata',
+    final Walk walk =>
+      walk.isAutomatic ? 'Caminata · Automática' : 'Caminata · Manual',
     Running() => 'Carrera',
     Cycling() => 'Ciclismo',
     _ => 'Actividad',
@@ -255,11 +256,161 @@ class _Stat extends StatelessWidget {
   }
 }
 
+FaIconData _activityIcon(IAerobics activity) => switch (activity) {
+  Walk() => FontAwesomeIcons.personWalking,
+  Running() => FontAwesomeIcons.personRunning,
+  Cycling() => FontAwesomeIcons.personBiking,
+  _ => FontAwesomeIcons.dumbbell,
+};
 
+// UC-204 · TARJETA DEL HISTORIAL COMPLETO
+//
+// A la izquierda el dibujo de la ruta; a la derecha el momento de la actividad
+// y sus dos cifras principales (pasos o kilómetros, y horas:minutos).
+class ActivityHistoryCard extends StatelessWidget {
+  const ActivityHistoryCard({
+    super.key,
+    required this.activity,
+    required this.route,
+    this.onTap,
+  });
 
+  final IAerobics activity;
 
+  /// Puntos de la ruta; null mientras se cargan.
+  final List<LatLng>? route;
+  final VoidCallback? onTap;
 
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+    final date = activity.registeredAt ?? DateTime.now();
+    final duration = activity.duration ?? Duration.zero;
+    final walk = activity is Walk ? activity as Walk : null;
+    final radius = BorderRadius.circular(spacing.radiusLg);
+    // UC-202: las caminatas indican cómo se registraron.
+    final mode = walk == null
+        ? ''
+        : walk.isAutomatic
+        ? '\nAutomática'
+        : '\nManual';
 
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 2,
+                child: ColoredBox(
+                  color: colors.background,
+                  child: RouteThumbnail(points: route),
+                ),
+              ),
+              Expanded(
+                flex: 4,
+                child: Padding(
+                  padding: EdgeInsets.all(spacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          FaIcon(
+                            _activityIcon(activity),
+                            color: colors.textSecondary,
+                            size: context.iconSize.md,
+                          ),
+                          SizedBox(width: spacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CustomTextWidget(
+                                  label: formatWeekdayMoment(date),
+                                  fontSize: context.fontsSize.body,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                CustomTextWidget(
+                                  label:
+                                      '${formatDateWithWord(date)} '
+                                      '${formatTime(date)}$mode',
+                                  fontSize: context.fontsSize.details,
+                                  color: colors.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: spacing.sm),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: walk != null
+                                ? _HistoryStat(
+                                    value: '${walk.steps ?? 0}',
+                                    label: 'Pasos',
+                                  )
+                                : _HistoryStat(
+                                    value: ((activity.distance ?? 0) / 1000)
+                                        .toStringAsFixed(2),
+                                    label: 'km',
+                                  ),
+                          ),
+                          Expanded(
+                            child: _HistoryStat(
+                              value: formatHoursMinutes(duration),
+                              label: 'HH:MM',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
+class _HistoryStat extends StatelessWidget {
+  const _HistoryStat({required this.value, required this.label});
 
+  final String value;
+  final String label;
 
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: CustomTextWidget(
+            label: value,
+            fontSize: context.fontsSize.headline,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        CustomTextWidget(
+          label: label,
+          fontSize: context.fontsSize.details,
+          color: context.colors.textSecondary,
+        ),
+      ],
+    );
+  }
+}

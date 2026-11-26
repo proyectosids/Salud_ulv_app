@@ -1,3 +1,4 @@
+import 'package:salud_ulv_app/src/core/data/source/local/sqflite/pending_deletion_repo.dart';
 import 'package:flutter/material.dart';
 import 'package:salud_ulv_app/src/core/data/DTOs/activity_samples_dto.dart';
 import 'package:salud_ulv_app/src/core/data/DTOs/running_dto.dart';
@@ -116,9 +117,11 @@ class RunningRepo implements IExerciseLocalRepo {
     try {
       final db = await _db;
 
+      // CAMBIO (actividad reciente del Home): solo actividades guardadas. La
+      // fila se crea al iniciar, con duración 0 hasta que se guarda.
       final data = await db.query(
         _tableName,
-        where: 'userUUID = ?',
+        where: 'userUUID = ? AND duration_ms > 0',
         whereArgs: [userUUID],
         orderBy: 'registeredAt DESC',
         limit: 1,
@@ -222,11 +225,7 @@ class RunningRepo implements IExerciseLocalRepo {
     try {
       final db = await _db;
 
-      await db.delete(
-        _tableName,
-        where: 'userUUID = ? AND activityID = ?',
-        whereArgs: [userUUID, activityID],
-      );
+      await deleteActivityRow(db, _tableName, userUUID, activityID); // UC-402
     } catch (e) {
       return;
     }

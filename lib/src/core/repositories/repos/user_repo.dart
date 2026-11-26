@@ -26,7 +26,8 @@ abstract class IMemberLocalRepo extends IUsersLocalRepo {
   Future<void> setGender(String userUUID, String gender);
   Future<String?> getGender(String userUUID);
 
-  Future<void> setGroupID(String userUUID, int groupID);
+  /// UC-401: null borra el grupo guardado (se quitó en el servidor).
+  Future<void> setGroupID(String userUUID, int? groupID);
   Future<int?> getGroupID(String userUUID);
   Future<int?> getMemberTypeID(String userUUID);
 }

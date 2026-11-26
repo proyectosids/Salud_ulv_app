@@ -5,10 +5,23 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/map_preference_helpers.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d.dart';
 
 // UC-203 · MAPA DE RUTA EN TARJETA (archivo nuevo)
 //
 // Reutiliza MapWidget (no se modifica) con el mismo proveedor de tiles.
+//
+// CAMBIO (mapas 3D): el mapa a pantalla completa (FullScreenRouteMapPage) ahora
+// también ofrece "3D · Vmap" y "3D · MapLibre" en su listado de estilos. Con uno
+// de ellos la ruta se dibuja con Map3DWidget (encuadrada y con la cámara
+// inclinada); si el motor 3D no puede cargar, vuelve sola al mapa normal. La
+// tarjeta (RouteMapCard) sigue siendo un mapa plano de solo lectura.
+//
+// CAMBIO (mapa predeterminado): el mapa a pantalla completa abre con el estilo
+// que la persona eligió en Perfil > Mapa (MapPreferenceBloc) y con el botón de
+// estilos puede cambiarlo solo por esa vez. La tarjeta (RouteMapCard) no lo
+// sigue: es una miniatura plana y no se dibujan mapas 3D en listas.
 //
 // Dentro de una pantalla con scroll, un mapa interactivo captura los
 // arrastres y el usuario no puede desplazarse. Por eso en la tarjeta el mapa
@@ -157,9 +170,26 @@ class _FullScreenRouteMapPageState extends State<FullScreenRouteMapPage> {
   MapStyle _style = MapStyle.normal;
 
   @override
+  void initState() {
+    super.initState();
+    // Mapa predeterminado (Perfil > Mapa): la ruta abre con el mapa que la
+    // persona eligió; con el botón de estilos puede cambiarlo solo por ahora.
+    _style = preferredMapStyle(context);
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  // El motor 3D no pudo cargar el mapa (sin conexión, servidor caído...): se
+  // vuelve al mapa normal, que además tiene caché de teselas, y se avisa.
+  void _onMap3DUnavailable(String reason) {
+    if (!mounted || !_style.is3D) return;
+    // El mapa plano que corresponde: satélite si el 3D era satelital.
+    setState(() => _style = _style.flatFallback);
+    showMap3DUnavailableMessage(context, reason);
   }
 
   @override
@@ -179,17 +209,31 @@ class _FullScreenRouteMapPageState extends State<FullScreenRouteMapPage> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: MapWidget(
-              mapController: _controller,
-              startPoint: widget.points.first,
-              endPoint: widget.points.last,
-              routePoints: widget.points,
-              mapStyle: _style,
-              showCurrentLocation: false,
-              mapReady: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _fitRoute(_controller, widget.points);
-              }),
-            ),
+            child: _style.is3D
+                ? Map3DWidget(
+                    // La llave por estilo crea un mapa nuevo al cambiar de
+                    // motor.
+                    key: ValueKey(_style),
+                    style: _style,
+                    startPoint: widget.points.first,
+                    endPoint: widget.points.last,
+                    routePoints: widget.points,
+                    showCurrentLocation: false,
+                    fitRouteOnReady: true,
+                    onUnavailable: _onMap3DUnavailable,
+                  )
+                : MapWidget(
+                    mapController: _controller,
+                    startPoint: widget.points.first,
+                    endPoint: widget.points.last,
+                    routePoints: widget.points,
+                    mapStyle: _style,
+                    showCurrentLocation: false,
+                    mapReady: () =>
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _fitRoute(_controller, widget.points);
+                        }),
+                  ),
           ),
           Positioned(
             right: spacing.md,

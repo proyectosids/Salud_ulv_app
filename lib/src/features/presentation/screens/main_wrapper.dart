@@ -1,3 +1,55 @@
+// ============================================================
+// MAIN WRAPPER (SOLO LÓGICA)
+// ============================================================
+//
+// CAMBIOS (UC-401, grupos):
+// - Nueva cuarta pestaña "Grupos" (MemberGroupPage) en las pestañas del rol
+//   Miembro. Invitado y Administrador no cambian.
+//
+// CAMBIOS (rediseño de la barra de navegación):
+// - SEPARACIÓN: todo el widget visual de la barra (BottomNavBar y SideNavBar)
+//   y los modelos RoleTab / NavBarWidget / NavigationEntry / enums se movieron
+//   a `shared/widgets/main_nav_bar.dart`. Aquí queda la lógica: BLoC de rol,
+//   BottomBarBloc, PageController, pestaña inicial y definición de pestañas
+//   por rol ([tabsForRole]).
+// - PESTAÑA INICIAL: nuevo parámetro [MainWrapper.initialIndex] (número de la
+//   pestaña del rol, 0 = primera). Si queda fuera de rango se ajusta al rango
+//   válido. Antes siempre abría en la primera.
+// - MODO DE LA BARRA: nuevo parámetro [MainWrapper.floatingNavigation].
+//   false (por defecto) = ESTÁTICA: la barra va en un Column debajo del
+//   PageView y ocupa su espacio (comportamiento original).
+//   true = FLOTANTE: la barra va en un Stack ENCIMA de las pantallas; las
+//   páginas reciben el espacio que tapa como padding inferior de MediaQuery
+//   para que listas y SafeArea no queden ocultas. Solo Miembro/Invitado.
+// - INTEGRACIÓN (modo estático): se quita la franja vacía sobre la barra y el
+//   contenido se desvanece en su borde inferior ([fadeContentEdge]) en vez de
+//   cortarse de golpe.
+// - TRANSPARENCIA: nuevo parámetro [MainWrapper.transparentNavigation]
+//   (false = barra sólida, true = cristal con desenfoque).
+// - El PageController ahora se crea cuando se conoce el rol (para validar el
+//   índice inicial contra el número real de pestañas).
+// - Se eliminó la variable sin uso `showFab` y los imports sin uso.
+// - La barra lateral del Administrador conserva su diseño y comportamiento.
+//
+// CAMBIOS (bloqueo de la pantalla de tracking):
+// - Mientras hay una actividad (en curso o en pausa) y se ve la pestaña de
+//   tracking, la pantalla queda BLOQUEADA hasta guardar o descartar: se oculta
+//   la barra inferior (CollapsibleBar), se desactiva el deslizamiento entre
+//   pestañas (physics) y se bloquea "atrás" (PopScope) avisando con un mensaje.
+//   Lo calcula TrackingLockScope (shared/widgets/tracking_lock.dart).
+// - Si una caminata automática empieza mientras se ve otra pestaña, esa pestaña
+//   NO se bloquea; el bloqueo aplica al llegar a la de tracking.
+// - El administrador no tiene pestaña de tracking: nada cambia para él.
+//
+// CAMBIOS (mapas 3D):
+// - Un arrastre horizontal sobre un mapa 3D cambiaba de pestaña (los mapas 3D
+//   leen los toques sin competir con el PageView). Mientras la pestaña de
+//   tracking esté a la vista y muestre un mapa 3D, el deslizamiento entre
+//   pestañas se desactiva, igual que con la pantalla bloqueada pero SIN ocultar
+//   la barra ni bloquear "atrás": la barra inferior sigue cambiando de pestaña.
+//   La pantalla de tracking lo avisa con TrackingMapCapturesSwipesNotification
+//   y TrackingMapSwipeGuard (shared/widgets/tracking_lock.dart) lo traduce; se
+//   aplica en [_mainWrapperBody].
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,43 +67,18 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_stat
 import 'package:salud_ulv_app/src/features/presentation/bloc/bottom_bar_bloc/bottom_bar_bloc.dart';
 
 import 'package:salud_ulv_app/src/features/presentation/screens/admin/anthropometrics/main_screen.dart';
-import 'package:salud_ulv_app/src/features/presentation/screens/admin/home_admin.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/groups/member_group_main_page.dart'; // UC-401
 import 'package:salud_ulv_app/src/features/presentation/screens/users/exercise tracking/exercise_tracking_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/users/home_member.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/profile_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/main_records_page.dart';
 
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/shadows.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
-
-
-// ============================================================
-// NAVIGATION CONFIGURATION
-// ============================================================
-
-enum NavItemPlacement {
-  start,
-  center,
-  end,
-}
-
-enum NavWidgetAlignment {
-  start,
-  center,
-  end,
-}
-
-
-// ============================================================
-// NAVIGATION ENTRY
-// ============================================================
-
-abstract class NavigationEntry {
-  const NavigationEntry();
-}
-
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/anthro_sync_notice.dart';
+import 'package:salud_ulv_app/src/features/services/anthro_sync_service.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/main_nav_bar.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tracking_lock.dart';
 
 // ============================================================
 // MAIN WRAPPER
@@ -61,6 +88,10 @@ class MainWrapper extends StatelessWidget {
   const MainWrapper({
     super.key,
     this.fullNavigationSpace = false,
+    this.initialIndex = 0,
+    this.transparentNavigation = false,
+    this.floatingNavigation = false,
+    this.fadeContentEdge = true,
   });
 
   /// true: el navegador ocupa todo su espacio disponible.
@@ -68,12 +99,34 @@ class MainWrapper extends StatelessWidget {
   /// false: el navegador conserva márgenes y esquinas redondeadas.
   final bool fullNavigationSpace;
 
+  /// Número de la pestaña con la que se abre (0 = primera).
+  ///
+  /// Se cuenta sobre las pestañas del rol del usuario. Si está fuera de
+  /// rango se usa la más cercana válida.
+  final int initialIndex;
+
+  /// true: la barra inferior usa fondo transparente tipo cristal.
+  /// Solo se nota con [floatingNavigation] (si es estática no hay contenido
+  /// detrás que desenfocar).
+  final bool transparentNavigation;
+
+  /// false (por defecto): barra estática, ocupa su espacio debajo de las
+  /// pantallas. true: barra flotante encima de las pantallas.
+  final bool floatingNavigation;
+
+  /// Solo en modo estático: true (por defecto) desvanece el borde inferior
+  /// del contenido hacia el fondo para que no se corte de golpe sobre la
+  /// barra.
+  final bool fadeContentEdge;
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (context) => BottomBarBloc(initialIndex: 1),
+          create: (context) => BottomBarBloc(
+            initialIndex: initialIndex < 0 ? 0 : initialIndex,
+          ),
         ),
         BlocProvider(
           create: (context) => CheckRoleBLoc(
@@ -86,8 +139,19 @@ class MainWrapper extends StatelessWidget {
           ),
         ),
       ],
-      child: _MainWrapper(
-        fullNavigationSpace: fullNavigationSpace,
+      // CAMBIO (envío de antropométricos): al entrar se envía lo pendiente y se
+      // muestra el aviso, en cualquier pestaña.
+      child: AnthroSyncNotice(
+        takeNoticeUsecase: createTakeAnthroSharedNoticeUseCase(),
+        sync: syncAnthroNow,
+        syncFinished: anthroSyncFinished,
+        child: _MainWrapper(
+          fullNavigationSpace: fullNavigationSpace,
+          initialIndex: initialIndex,
+          transparentNavigation: transparentNavigation,
+          floatingNavigation: floatingNavigation,
+          fadeContentEdge: fadeContentEdge,
+        ),
       ),
     );
   }
@@ -101,48 +165,94 @@ class MainWrapper extends StatelessWidget {
 class _MainWrapper extends StatefulWidget {
   const _MainWrapper({
     required this.fullNavigationSpace,
+    required this.initialIndex,
+    required this.transparentNavigation,
+    required this.floatingNavigation,
+    required this.fadeContentEdge,
   });
 
   final bool fullNavigationSpace;
+  final int initialIndex;
+  final bool transparentNavigation;
+  final bool floatingNavigation;
+  final bool fadeContentEdge;
 
   @override
   State<_MainWrapper> createState() => _MainWrapperState();
 }
 
 class _MainWrapperState extends State<_MainWrapper> {
-  late PageController pageController;
-
-  static const int _initialIndex = 0;
+  // Se crea cuando ya se conoce el rol (y por tanto el número de pestañas).
+  PageController? _pageController;
 
   @override
   void initState() {
     super.initState();
 
     context.read<CheckRoleBLoc>().add(CheckRoleEvent());
-
-    pageController = PageController(
-      initialPage: _initialIndex,
-    );
-
-    context.read<BottomBarBloc>().add(
-      ChangeSelectedIndex(_initialIndex),
-    );
   }
 
   @override
   void dispose() {
-    pageController.dispose();
+    _pageController?.dispose();
     super.dispose();
   }
 
 
   // ==========================================================
-  // PAGE CHANGE
+  // PAGE CONTROLLER (índice inicial validado)
+  // ==========================================================
+
+  PageController _ensurePageController(int tabCount) {
+    final existing = _pageController;
+
+    if (existing != null) {
+      return existing;
+    }
+
+    final maxIndex = tabCount > 0 ? tabCount - 1 : 0;
+    final safeIndex = widget.initialIndex.clamp(0, maxIndex);
+
+    final controller = PageController(initialPage: safeIndex);
+    _pageController = controller;
+
+    // Si el índice pedido estaba fuera de rango, sincroniza el BLoC.
+    if (context.read<BottomBarBloc>().state != safeIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<BottomBarBloc>().add(ChangeSelectedIndex(safeIndex));
+        }
+      });
+    }
+
+    return controller;
+  }
+
+
+  // ==========================================================
+  // PAGE CHANGE (deslizar entre pantallas)
   // ==========================================================
 
   void onPageChange(int page) {
     context.read<BottomBarBloc>().add(
       ChangeSelectedIndex(page),
+    );
+  }
+
+
+  // ==========================================================
+  // TAB SELECTED (tocar la barra)
+  // ==========================================================
+
+  void _onTabSelected(int page) {
+    context.read<BottomBarBloc>().add(
+      ChangeSelectedIndex(page),
+    );
+
+    _pageController?.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOutCubic,
     );
   }
 
@@ -175,40 +285,112 @@ class _MainWrapperState extends State<_MainWrapper> {
           final tabs = entries.whereType<RoleTab>().toList();
 
           final isAdmin = state.role == UserRole.admin;
-          final showFab = state.role == UserRole.member;
 
-          return Scaffold(
-            backgroundColor: context.colors.background,
+          final controller = _ensurePageController(tabs.length);
 
-            body: isAdmin
-                ? Row(
-                    children: [
-                      _mainWrapperSideNavBar(
-                        context,
-                        entries,
-                        showFab,
-                        header: null,
-                        footer: null,
-                      ),
+          // Pantalla de tracking bloqueada (ver TrackingLockScope): hay una
+          // actividad y se está viendo esa pestaña.
+          return TrackingLockScope(
+            trackingTabIndex: tabs.indexWhere(
+              (tab) => tab.page is ExerciseTrackerMainPage,
+            ),
+            builder: (context, locked) => PopScope(
+              // Con la actividad en curso "atrás" no sale de la pantalla.
+              canPop: !locked,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && locked) {
+                  CustomSnackBar.show(
+                    context,
+                    message: 'Guarda o descarta la actividad para salir.',
+                  );
+                }
+              },
+              child: Scaffold(
+                backgroundColor: context.colors.background,
 
-                      Expanded(
-                        child: _mainWrapperBody(tabs),
-                      ),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      Expanded(
-                        child: _mainWrapperBody(tabs),
-                      ),
+                body: isAdmin
+                    // Administrador: barra lateral (diseño original).
+                    ? Row(
+                        children: [
+                          BlocBuilder<BottomBarBloc, int>(
+                            builder: (context, selectedIndex) {
+                              return MainSideNavBar(
+                                entries: entries,
+                                selectedIndex: selectedIndex,
+                                onSelected: _onTabSelected,
+                                fullSpace: widget.fullNavigationSpace,
+                              );
+                            },
+                          ),
 
-                      _mainWrapperBottomNavBar(
-                        context,
-                        entries,
-                        showFab,
+                          Expanded(
+                            child: _mainWrapperBody(controller, tabs, locked),
+                          ),
+                        ],
+                      )
+                    // Miembro / Invitado, ESTÁTICA: la barra ocupa su espacio abajo.
+                    : !widget.floatingNavigation
+                    ? Column(
+                        children: [
+                          Expanded(
+                            child: _fadeBottomEdge(
+                              _mainWrapperBody(controller, tabs, locked),
+                            ),
+                          ),
+
+                          // Bloqueada, la barra se oculta y la pantalla crece.
+                          CollapsibleBar(
+                            collapsed: locked,
+                            child: BlocBuilder<BottomBarBloc, int>(
+                              builder: (context, selectedIndex) {
+                                return MainNavBar(
+                                  entries: entries,
+                                  selectedIndex: selectedIndex,
+                                  onSelected: _onTabSelected,
+                                  transparent: widget.transparentNavigation,
+                                  fullSpace: widget.fullNavigationSpace,
+                                  floating: false,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      )
+                    // Miembro / Invitado, FLOTANTE: la barra va ENCIMA de las pantallas.
+                    : Stack(
+                        children: [
+                          Positioned.fill(
+                            child: _mainWrapperBodyWithBarInset(
+                              context,
+                              controller,
+                              tabs,
+                              locked,
+                            ),
+                          ),
+
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: CollapsibleBar(
+                              collapsed: locked,
+                              child: BlocBuilder<BottomBarBloc, int>(
+                                builder: (context, selectedIndex) {
+                                  return MainNavBar(
+                                    entries: entries,
+                                    selectedIndex: selectedIndex,
+                                    onSelected: _onTabSelected,
+                                    transparent: widget.transparentNavigation,
+                                    fullSpace: widget.fullNavigationSpace,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+              ),
+            ),
           );
         }
 
@@ -234,678 +416,97 @@ class _MainWrapperState extends State<_MainWrapper> {
   // PAGE VIEW
   // ==========================================================
 
-  Widget _mainWrapperBody(List<RoleTab> tabs) {
-    return PageView(
-      controller: pageController,
-      onPageChanged: onPageChange,
-      children: tabs.map((tab) => tab.page).toList(),
-    );
-  }
-
-
-  // ==========================================================
-  // PAGE INDEX
-  // ==========================================================
-
-  int _getPageIndex(
-    List<NavigationEntry> entries,
-    int entryIndex,
+  Widget _mainWrapperBody(
+    PageController controller,
+    List<RoleTab> tabs,
+    bool locked,
   ) {
-    int pageIndex = 0;
+    final trackingTabIndex = tabs.indexWhere(
+      (tab) => tab.page is ExerciseTrackerMainPage,
+    );
 
-    for (int i = 0; i < entryIndex; i++) {
-      if (entries[i] is RoleTab) {
-        pageIndex++;
-      }
-    }
-
-    return pageIndex;
-  }
-
-
-  // ==========================================================
-  // GET ENTRY PLACEMENT
-  // ==========================================================
-
-  NavItemPlacement _getPlacement(NavigationEntry entry) {
-    if (entry is RoleTab) {
-      return entry.placement;
-    }
-
-    if (entry is NavBarWidget) {
-      return entry.placement;
-    }
-
-    return NavItemPlacement.center;
-  }
-
-
-  // ==========================================================
-  // NAVIGATION ENTRY BUILDER
-  // ==========================================================
-
-  Widget _buildNavigationEntry(
-    BuildContext context, {
-    required NavigationEntry entry,
-    required int page,
-    required bool vertical,
-  }) {
-    if (entry is RoleTab) {
-      return _navigationItem(
-        context,
-        tab: entry,
-        page: page,
-        vertical: vertical,
-      );
-    }
-
-    if (entry is NavBarWidget) {
-      return _navigationWidget(
-        entry,
-        vertical: vertical,
-      );
-    }
-
-    return const SizedBox.shrink();
-  }
-
-
-  // ==========================================================
-  // NAVIGATION ITEM - PAGE TAB
-  // ==========================================================
-
-  Widget _navigationItem(
-    BuildContext context, {
-    required RoleTab tab,
-    required int page,
-    required bool vertical,
-  }) {
-    final isSelected =
-        context.watch<BottomBarBloc>().state == page;
-
-    final selectedBackground = context.colors.tertiary;
-    final selectedForeground = context.colors.primary;
-    final unselectedForeground = context.colors.onPrimary;
-
-    final foreground = isSelected
-        ? selectedForeground
-        : unselectedForeground;
-
-    void onTap() {
-      context.read<BottomBarBloc>().add(
-        ChangeSelectedIndex(page),
-      );
-
-      pageController.animateToPage(
-        page,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOutCubic,
-      );
-    }
-
-    Widget buildIcon() {
-      if (tab.image != null) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: SizedBox(
-            width: vertical ? 27 : 26,
-            height: vertical ? 27 : 26,
-            child: tab.image!,
-          ),
-        );
-      }
-
-      return Icon(
-        isSelected ? tab.filledIcon : tab.defaultIcon,
-        color: foreground,
-        size: 24,
-      );
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedScale(
-        scale: isSelected ? 1 : 0.96,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutBack,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOutCubic,
-
-          margin: vertical
-              ? const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 3,
-                )
-              : const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 5,
-                ),
-
-          padding: vertical
-              ? const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                )
-              : const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 7,
-                ),
-
-          decoration: BoxDecoration(
-            color: isSelected
-                ? selectedBackground
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(17),
-            boxShadow: isSelected
-                ? context.shadows.sm()
-                : null,
-          ),
-
-          child: vertical
-              ? Row(
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOutCubic,
-                      width: 3,
-                      height: isSelected ? 27 : 0,
-                      decoration: BoxDecoration(
-                        color: selectedForeground,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: isSelected ? 8 : 10,
-                    ),
-
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      transitionBuilder: (child, animation) {
-                        return ScaleTransition(
-                          scale: animation,
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(
-                          '${page}_${tab.image != null}_${isSelected}',
-                        ),
-                        child: buildIcon(),
-                      ),
-                    ),
-
-                    const SizedBox(width: 11),
-
-                    Expanded(
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
-                        style: TextStyle(
-                          color: foreground,
-                          fontSize: context.fontsSize.caption,
-                          fontWeight: isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                        child: Text(
-                          tab.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-
-                    AnimatedOpacity(
-                      opacity: isSelected ? 1 : 0,
-                      duration: const Duration(milliseconds: 250),
-                      child: Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 12,
-                        color: selectedForeground,
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      transitionBuilder: (child, animation) {
-                        return ScaleTransition(
-                          scale: animation,
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(
-                          '${page}_${tab.image != null}_${isSelected}',
-                        ),
-                        child: buildIcon(),
-                      ),
-                    ),
-
-                    const SizedBox(height: 4),
-
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 250),
-                          curve: Curves.easeInOut,
-                          style: TextStyle(
-                            color: foreground,
-                            fontSize: context.fontsSize.caption,
-                            fontWeight: isSelected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                          child: Text(
-                            tab.label,
-                            maxLines: 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
+    // CAMBIO (mapas 3D): la pantalla de tracking avisa si muestra un mapa 3D;
+    // mientras esa pestaña esté a la vista no se desliza entre pestañas.
+    return TrackingMapSwipeGuard(
+      trackingTabIndex: trackingTabIndex,
+      builder: (context, mapCapturesSwipes) => PageView(
+        controller: controller,
+        onPageChanged: onPageChange,
+        // Bloqueada la pantalla de tracking, o con un mapa 3D a la vista, no se
+        // puede deslizar a otra pestaña.
+        physics: locked || mapCapturesSwipes
+            ? const NeverScrollableScrollPhysics()
+            : null,
+        children: tabs.map((tab) => tab.page).toList(),
       ),
     );
   }
 
 
   // ==========================================================
-  // NAVIGATION WIDGET - INDEPENDENT WIDGET
+  // DESVANECIDO DEL BORDE INFERIOR (modo estático)
   // ==========================================================
 
-  Widget _navigationWidget(
-    NavBarWidget item, {
-    required bool vertical,
-  }) {
-    final alignment = switch (item.alignment) {
-      NavWidgetAlignment.start => Alignment.centerLeft,
-      NavWidgetAlignment.center => Alignment.center,
-      NavWidgetAlignment.end => Alignment.centerRight,
-    };
+  /// Desvanece los últimos píxeles del contenido hacia transparente para que
+  /// se funda con el fondo en lugar de cortarse de golpe sobre la barra.
+  Widget _fadeBottomEdge(Widget child) {
+    if (!widget.fadeContentEdge) {
+      return child;
+    }
 
-    Widget child = Padding(
-      padding: item.padding,
-      child: Align(
-        alignment: alignment,
-        child: item.child,
-      ),
+    const double fadeHeight = 28;
+
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) {
+        final start = rect.height <= fadeHeight
+            ? 0.0
+            : 1 - (fadeHeight / rect.height);
+
+        return LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: [0.0, start, 1.0],
+        ).createShader(rect);
+      },
+      child: child,
     );
-
-    if (item.width != null) {
-      child = SizedBox(
-        width: item.width,
-        child: child,
-      );
-    }
-
-    if (item.onTap != null) {
-      child = Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(15),
-          onTap: item.onTap,
-          child: child,
-        ),
-      );
-    }
-
-    return child;
   }
 
 
   // ==========================================================
-  // HORIZONTAL NAVIGATION GROUP
+  // PAGE VIEW + ESPACIO QUE TAPA LA BARRA FLOTANTE
   // ==========================================================
 
-  Widget _horizontalNavigationGroup(
+  /// Las páginas ocupan toda la pantalla (la barra va encima). Se les indica
+  /// con MediaQuery cuánto tapa la barra abajo, para que ListView, SafeArea,
+  /// etc. dejen ese espacio libre al final del contenido.
+  Widget _mainWrapperBodyWithBarInset(
     BuildContext context,
-    List<NavigationEntry> entries,
-    NavItemPlacement placement,
+    PageController controller,
+    List<RoleTab> tabs,
+    bool locked,
   ) {
-    final indexes = <int>[];
+    // Bloqueada la pantalla de tracking la barra se oculta: no hay espacio
+    // que reservar y las páginas conservan el área segura real.
+    if (locked) return _mainWrapperBody(controller, tabs, locked);
 
-    for (int i = 0; i < entries.length; i++) {
-      if (_getPlacement(entries[i]) == placement) {
-        indexes.add(i);
-      }
-    }
+    final mediaQuery = MediaQuery.of(context);
 
-    if (indexes.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final barInset = MainNavBar.occupiedHeightOf(
+      context,
+      fullSpace: widget.fullNavigationSpace,
+    );
 
-    return Expanded(
-      flex: indexes.length,
-      child: Row(
-        children: [
-          for (final index in indexes)
-            Expanded(
-              child: _buildNavigationEntry(
-                context,
-                entry: entries[index],
-                page: entries[index] is RoleTab
-                    ? _getPageIndex(entries, index)
-                    : -1,
-                vertical: false,
-              ),
-            ),
-        ],
+    return MediaQuery(
+      data: mediaQuery.copyWith(
+        padding: mediaQuery.padding.copyWith(bottom: barInset),
+        viewPadding: mediaQuery.viewPadding.copyWith(bottom: barInset),
       ),
+      child: _mainWrapperBody(controller, tabs, locked),
     );
   }
-
-
-  // ==========================================================
-  // HORIZONTAL NAVIGATION - MEMBER / GUEST
-  // ==========================================================
-
-  Widget _mainWrapperBottomNavBar(
-    BuildContext context,
-    List<NavigationEntry> entries,
-    bool showFab,
-  ) {
-    final full = widget.fullNavigationSpace;
-
-    return SafeArea(
-      top: false,
-      bottom: true,
-
-      // En modo completo no hay márgenes exteriores.
-      minimum: full
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(12, 5, 12, 10),
-
-      child: Container(
-        width: double.infinity,
-        height: 76,
-
-        decoration: BoxDecoration(
-          color: context.colors.tertiary,
-
-          // Sin esquinas cuando ocupa todo el espacio.
-          borderRadius: BorderRadius.circular(
-            full ? 0 : 25,
-          ),
-
-          boxShadow: full
-              ? null
-              : context.shadows.xl(),
-        ),
-
-        padding: const EdgeInsets.symmetric(
-          horizontal: 7,
-          vertical: 3,
-        ),
-
-        child: Row(
-          children: [
-            _horizontalNavigationGroup(
-              context,
-              entries,
-              NavItemPlacement.start,
-            ),
-
-            _horizontalNavigationGroup(
-              context,
-              entries,
-              NavItemPlacement.center,
-            ),
-
-            _horizontalNavigationGroup(
-              context,
-              entries,
-              NavItemPlacement.end,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
-  // ==========================================================
-  // VERTICAL NAVIGATION GROUP
-  // ==========================================================
-
-  List<Widget> _verticalNavigationGroup(
-    BuildContext context,
-    List<NavigationEntry> entries,
-    NavItemPlacement placement,
-  ) {
-    final items = <Widget>[];
-
-    for (int i = 0; i < entries.length; i++) {
-      final entry = entries[i];
-
-      if (_getPlacement(entry) != placement) {
-        continue;
-      }
-
-      items.add(
-        _buildNavigationEntry(
-          context,
-          entry: entry,
-          page: _getPageIndex(entries, i),
-          vertical: true,
-        ),
-      );
-    }
-
-    return items;
-  }
-
-
-  // ==========================================================
-  // VERTICAL NAVIGATION - ADMIN
-  // ==========================================================
-
-  Widget _mainWrapperSideNavBar(
-    BuildContext context,
-    List<NavigationEntry> entries,
-    bool showFab, {
-    Widget? header,
-    Widget? footer,
-  }) {
-    final full = widget.fullNavigationSpace;
-
-    return SafeArea(
-      top: true,
-      bottom: true,
-
-      child: Container(
-        width: 225,
-
-        // En modo completo desaparecen los márgenes.
-        margin: full
-            ? EdgeInsets.zero
-            : const EdgeInsets.fromLTRB(12, 12, 8, 12),
-
-        padding: const EdgeInsets.symmetric(
-          horizontal: 7,
-          vertical: 15,
-        ),
-
-        decoration: BoxDecoration(
-          color: context.colors.tertiary,
-
-          borderRadius: BorderRadius.circular(
-            full ? 0 : 25,
-          ),
-
-          boxShadow: full
-              ? null
-              : context.shadows.xl(),
-        ),
-
-        child: Column(
-          children: [
-            // HEADER
-            if (header != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                child: header,
-              ),
-
-              const SizedBox(height: 10),
-
-              Divider(
-                color: context.colors.onPrimary.withOpacity(0.12),
-                indent: 10,
-                endIndent: 10,
-              ),
-
-              const SizedBox(height: 8),
-            ],
-
-            // NAVIGATION ITEMS
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // START
-                    ..._verticalNavigationGroup(
-                      context,
-                      entries,
-                      NavItemPlacement.start,
-                    ),
-
-                    if (_verticalNavigationGroup(
-                      context,
-                      entries,
-                      NavItemPlacement.center,
-                    ).isNotEmpty)
-                      const SizedBox(height: 12),
-
-                    // CENTER
-                    ..._verticalNavigationGroup(
-                      context,
-                      entries,
-                      NavItemPlacement.center,
-                    ),
-
-                    if (_verticalNavigationGroup(
-                      context,
-                      entries,
-                      NavItemPlacement.end,
-                    ).isNotEmpty)
-                      const SizedBox(height: 12),
-
-                    // END
-                    ..._verticalNavigationGroup(
-                      context,
-                      entries,
-                      NavItemPlacement.end,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // FOOTER
-            if (footer != null) ...[
-              const SizedBox(height: 10),
-
-              Divider(
-                color: context.colors.onPrimary.withOpacity(0.12),
-                indent: 10,
-                endIndent: 10,
-              ),
-
-              const SizedBox(height: 10),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                ),
-                child: footer,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-// ============================================================
-// ROLE TAB
-// ============================================================
-
-class RoleTab extends NavigationEntry {
-  const RoleTab({
-    required this.page,
-    required this.defaultIcon,
-    required this.filledIcon,
-    required this.label,
-    this.image,
-    this.placement = NavItemPlacement.center,
-  });
-
-  final Widget page;
-
-  final IconData defaultIcon;
-  final IconData filledIcon;
-
-  final String label;
-
-  final Widget? image;
-
-  final NavItemPlacement placement;
-}
-
-
-// ============================================================
-// NAV BAR WIDGET
-// ============================================================
-
-class NavBarWidget extends NavigationEntry {
-  const NavBarWidget({
-    required this.child,
-    this.placement = NavItemPlacement.start,
-    this.alignment = NavWidgetAlignment.center,
-    this.padding = const EdgeInsets.symmetric(
-      horizontal: 10,
-      vertical: 8,
-    ),
-    this.width,
-    this.onTap,
-  });
-
-  final Widget child;
-
-  final NavItemPlacement placement;
-
-  final NavWidgetAlignment alignment;
-
-  final EdgeInsetsGeometry padding;
-
-  final double? width;
-
-  final VoidCallback? onTap;
 }
 
 
@@ -943,6 +544,15 @@ List<NavigationEntry> tabsForRole(UserRole role) {
           defaultIcon: Icons.bar_chart_outlined,
           filledIcon: Icons.bar_chart,
           label: 'Progreso',
+          placement: NavItemPlacement.end,
+        ),
+
+        // UC-401: cuarta pestaña, solo para miembros.
+        RoleTab(
+          page: const MemberGroupPage(),
+          defaultIcon: Icons.groups_outlined,
+          filledIcon: Icons.groups,
+          label: 'Grupos',
           placement: NavItemPlacement.end,
         ),
       ];

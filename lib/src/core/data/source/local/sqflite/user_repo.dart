@@ -56,6 +56,18 @@ class UserLocalRepo implements IUsersLocalRepo, IUserLocalRepo {
       final model = UserDTO.fromDomain(user).toMap();
 
       await db.transaction((txn) async {
+        // Users.userCode es UNIQUE. Si otra fila local (otro UUID) tiene esta
+        // matrícula es de una cuenta que ya no existe (la API garantiza una sola
+        // por matrícula, p. ej. cuenta borrada y creada de nuevo) y bloqueaba el
+        // inicio de sesión para siempre. Se le cambia la matrícula en vez de
+        // borrarla, para no perder sus datos locales.
+        await txn.update(
+          'Users',
+          {'userCode': 'stale-${user.userUUID}-${user.userCode}'},
+          where: 'userCode = ? AND userUUID <> ?',
+          whereArgs: [user.userCode, user.userUUID],
+        );
+
         final existing = await txn.query(
           'Users',
           columns: ['userUUID'],

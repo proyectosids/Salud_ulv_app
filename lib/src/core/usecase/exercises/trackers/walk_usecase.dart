@@ -17,8 +17,15 @@ import 'package:salud_ulv_app/src/core/services/motion_tracking/step_fusion_trac
 import 'package:salud_ulv_app/src/core/services/motion_tracking/hybrid_step_tracker.dart';
 import 'package:uuid/uuid.dart';
 
+// UC-202: además implementa IWalkSessionEngine, lo que la supervisión (pausa y
+// detención automáticas por inactividad / medianoche) necesita del rastreador.
 class WalkActivityUsecase
-    implements IExerciseTrackUseCase, IStepTrackable, ILocationTrackable {
+    implements
+        IExerciseTrackUseCase,
+        IStepTrackable,
+        ILocationTrackable,
+        IWalkSessionEngine,
+        IAutoRecordedEngine {
   final IExerciseLocalRepo exerciseLocalRepo;
   final IActivitySampleRepo aerobicSampleRepo;
   final ICurrentUserSession currentUserSession;
@@ -63,6 +70,11 @@ class WalkActivityUsecase
   String? _userUUID;
   DateTime date = DateTime.now().toUtc();
 
+  // UC-202: la caminata la inició el modo automático (la marca el rastreador
+  // supervisado antes de cada inicio).
+  @override
+  bool startedAutomatically = false;
+
   String get activityID {
     if (_activityID == null) {
       throw StateError('Activity has not started');
@@ -83,6 +95,10 @@ class WalkActivityUsecase
   double _lastSnapshotElevation = 0.0;
   double _lastSnapshotCaloriesBurned = 0.0;
   Duration _lastSnapshotElapsed = Duration.zero;
+
+  // UC-202: último total de pasos que reportó el podómetro del sistema, aun con
+  // la actividad en pausa (así se detecta que la persona volvió a caminar).
+  int _platformLiveSteps = 0;
 
   StreamSubscription? _accelSub;
   StreamSubscription<PlatformStepReading>? _platformStepSub;
@@ -130,6 +146,14 @@ class WalkActivityUsecase
 
   bool get isPaused => _timer.isPaused;
 
+  // UC-202: hay una sesión iniciada (en marcha o en pausa). start() asigna la
+  // suscripción al cronómetro y todo cierre (guardar, descartar) la libera.
+  @override
+  bool get isRunning => _timerSub != null;
+
+  @override
+  int get platformLiveSteps => _platformLiveSteps;
+
   @override
   Coordinates? get startLocation {
     final lat = geolocatorSensor.startLatitude;
@@ -176,8 +200,13 @@ class WalkActivityUsecase
     // 2. Estado limpio
     _activityID = const Uuid().v4().toUpperCase();
     _userUUID = userUUID;
+    // UC-202: la fecha es la del inicio de ESTA actividad. Antes se fijaba al
+    // crear el motor, y con el motor viviendo todo el día en el servicio todas
+    // las caminatas habrían quedado con la misma hora.
+    date = DateTime.now().toUtc();
     debugPrint('WalkID: $activityID');
 
+    _platformLiveSteps = 0; // UC-202
     _fallbackDistance = 0;
     _stepCounter.reset();
     _stepFusion.reset();
@@ -201,6 +230,7 @@ class WalkActivityUsecase
 
     _platformStepSub = platformStepCounter.sessionSteps.listen(
       (reading) {
+        _platformLiveSteps = reading.liveSteps; // UC-202
         if (_timer.isPaused) {
           _hybridSteps.discardPlatformReading(reading);
           return;
@@ -283,6 +313,7 @@ class WalkActivityUsecase
     _timerSub?.cancel();
     _timerSub = null;
     _timer.reset();
+    _platformLiveSteps = 0; // UC-202
     _fallbackDistance = 0;
     _stepCounter.reset();
     _stepFusion.reset();
@@ -401,6 +432,7 @@ class WalkActivityUsecase
       steps: currentSteps,
       avgSteps: stepsList.isEmpty ? 0 : valueByTime(stepsList, 60),
       registeredAt: date,
+      isAutomatic: startedAutomatically, // UC-202
     );
 
     debugPrint('Saving walk: ${walkData.steps}');

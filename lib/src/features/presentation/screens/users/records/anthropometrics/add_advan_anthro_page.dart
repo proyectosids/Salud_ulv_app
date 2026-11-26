@@ -3,6 +3,8 @@
 // Pasos: SMM → Masa de grasa → % de grasa → ICC
 // Altura, peso e IMC ya existen en el registro y no se vuelven a pedir.
 
+import 'dart:async'; // CAMBIO (envío): unawaited
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -23,6 +25,7 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/ruler_picker.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/stepper.dart';
+import 'package:salud_ulv_app/src/features/services/anthro_sync_service.dart'; // CAMBIO (envío)
 
 class AddAdvancedAnthroPage extends StatelessWidget {
   /// Registro existente al que se le agregarán los datos.
@@ -41,6 +44,8 @@ class AddAdvancedAnthroPage extends StatelessWidget {
           AnthroLocalStorage(),
           CurrentUserSession(),
         ),
+        // CAMBIO (envío): al guardar los datos avanzados se envían a la API.
+        onSaved: () => unawaited(syncAnthroNow()),
       ),
       child: _AddAdvancedAnthroPage(
         record: record,
@@ -150,12 +155,15 @@ class _AddAdvancedAnthroPageState
           'Revisa que sean correctos antes de guardar.',
         ),
         actions: [
+          // CAMBIO: el color por defecto (primary) casi no se lee.
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(foregroundColor: ctx.colors.textPrimary),
             child: const Text('Revisar'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: ctx.colors.textPrimary),
             child: const Text('Guardar'),
           ),
         ],

@@ -68,7 +68,13 @@ class _SelectRolePageState extends State<_SelectRolePage> {
                   content: Text('Rol cambiado a: ${state.role}'))
                 );
 
-              Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => SplashPage()));
+              Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SplashPage(),
+                  ),
+                  (route) => false,
+              );
         
               // if(state.role == 'Member'){
               //   Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => MemberHomePage()));

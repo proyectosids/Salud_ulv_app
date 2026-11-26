@@ -57,7 +57,11 @@ class Walk extends IAerobics{
   final int? steps;
   final double? avgSteps;
 
+  /// UC-202: la caminata la inició el modo automático (no la persona).
+  final bool isAutomatic;
+
   Walk({
+    this.isAutomatic = false,
     super.activityID,
     super.userUUID,
     super.category,

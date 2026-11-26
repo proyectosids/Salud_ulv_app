@@ -94,16 +94,19 @@ class _CustomTabBarState extends State<CustomTabBar> {
                         ),
                         SizedBox(width: spacing.xs),
                       ],
-                      CustomTextWidget(
-                        label: widget.tabs[i].label,
-                        fontSize: context.fontsSize.caption,
-
-                        color: _selectedIndex == i
-                            ? colors.secondary
-                            : widget.color ?? colors.textSecondary,
-                        fontWeight: _selectedIndex == i
-                            ? FontWeight.w900
-                            : FontWeight.normal,
+                      // Con tres pestañas en pantallas angostas el texto se ajusta.
+                      Flexible(
+                        child: CustomTextWidget(
+                          label: widget.tabs[i].label,
+                          fontSize: context.fontsSize.caption,
+  
+                          color: _selectedIndex == i
+                              ? colors.secondary
+                              : widget.color ?? colors.textSecondary,
+                          fontWeight: _selectedIndex == i
+                              ? FontWeight.w900
+                              : FontWeight.normal,
+                        ),
                       ),
                     ],
                   ),

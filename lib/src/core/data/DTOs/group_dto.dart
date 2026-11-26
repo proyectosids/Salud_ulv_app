@@ -1,13 +1,20 @@
 import 'package:salud_ulv_app/src/core/models/group.dart';
-import 'user_dto.dart';
 
+// UC-401 (cambios): se leen el árbol (padre, nivel, si admite integrantes), la
+// ruta, la semana y los integrantes con su actividad. Nuevos DTO de los grupos
+// de actividad y de "mis grupos". (Antes los integrantes eran UserDTO.)
 
 class GroupDTO {
   final int? groupID;
+  final int? parentGroupID;
   final String? name;
   final String? description;
   // final String? building;
-  final List<UserDTO> members;
+  final String? levelName;
+  final bool isJoinable;
+  final List<String> path;
+  final GroupProgress? progress;
+  final List<GroupParticipant> members;
 
   GroupDTO({
     required this.groupID,
@@ -15,23 +22,26 @@ class GroupDTO {
     required this.description,
     // required this.building,
     required this.members,
+    this.parentGroupID,
+    this.levelName,
+    this.isJoinable = false,
+    this.path = const [],
+    this.progress,
   });
 
   // ─── JSON → DTO ──────────────────────────────────
   factory GroupDTO.fromJson(Map<String, dynamic> json) {
     return GroupDTO(
-      groupID: json['groupID'],
+      groupID: (json['groupID'] as num?)?.toInt(),
+      parentGroupID: (json['parentGroupID'] as num?)?.toInt(),
       name: json['name'] ?? '',
       description: json['description'] ?? '',
       // building: json['building'] ?? '',
-      members: (json['members'] as List<dynamic>? ?? [])
-          .map(
-            (user) => UserDTO.fromGroupJson(
-              user as Map<String, dynamic>,
-            ),
-          )
-          .toList(),
-      // members: []
+      levelName: json['levelName'] ?? '',
+      isJoinable: json['isJoinable'] == true,
+      path: (json['path'] as List<dynamic>? ?? []).cast<String>(),
+      progress: progressFromJson(json),
+      members: membersFromJson(json['members']),
     );
   }
 
@@ -39,13 +49,111 @@ class GroupDTO {
   Group toDomain() {
     return Group(
       groupID: groupID,
+      parentGroupID: parentGroupID,
       name: name,
       description: description,
       // building: building,
-      members: members
-          .map((user) => user.toDomain())
-          .toList(),
+      levelName: levelName,
+      isJoinable: isJoinable,
+      path: path,
+      progress: progress,
+      members: members,
     );
+  }
+
+  static const _types = {
+    'walk': ActivityGroupType.walk,
+    'running': ActivityGroupType.running,
+    'cycling': ActivityGroupType.cycling,
+  };
+
+  static ActivityWeek? rangeFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final start = DateTime.tryParse('${json['start']}');
+    final end = DateTime.tryParse('${json['end']}');
+    if (start == null || end == null) return null;
+    return ActivityWeek(start: start, end: end);
+  }
+
+  static MemberActivity? figuresFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    return MemberActivity(
+      steps: (json['steps'] as num?)?.toInt(),
+      distanceMeters: (json['distance'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  static Effort _effortFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return const Effort();
+    return Effort(
+      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  static EffortSummary _summaryFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return const EffortSummary();
+    return EffortSummary(
+      group: _effortFromJson(json['group']),
+      mine: _effortFromJson(json['mine']),
+    );
+  }
+
+  static GroupProgress? progressFromJson(Map<String, dynamic> json) {
+    final week = rangeFromJson(json['week']);
+    final month = rangeFromJson(json['month']);
+    if (week == null || month == null) return null;
+    final series = json['series'] as Map<String, dynamic>? ?? {};
+    final effort = json['effort'] as Map<String, dynamic>? ?? {};
+    return GroupProgress(
+      effort: {
+        for (final entry in effort.entries)
+          if (_types[entry.key] != null && entry.value is Map)
+            _types[entry.key]!: PeriodEffort(
+              week: _summaryFromJson((entry.value as Map)['week']),
+              month: _summaryFromJson((entry.value as Map)['month']),
+            ),
+      },
+      week: week,
+      month: month,
+      types: [
+        for (final name in json['types'] as List<dynamic>? ?? [])
+          if (_types[name] != null) _types[name]!,
+      ],
+      series: {
+        for (final entry in series.entries)
+          if (_types[entry.key] != null)
+            _types[entry.key]!: [
+              for (final day in (entry.value as List).cast<Map<String, dynamic>>())
+                ProgressDay(
+                  date: DateTime.parse('${day['date']}'),
+                  steps: (day['steps'] as num?)?.toInt(),
+                  distanceMeters: (day['distance'] as num?)?.toDouble() ?? 0,
+                ),
+            ],
+      },
+    );
+  }
+
+  static List<GroupParticipant> membersFromJson(Object? json) {
+    if (json is! List) return [];
+    return json.cast<Map<String, dynamic>>().map((member) {
+      final totals = member['totals'] as Map<String, dynamic>? ?? {};
+      return GroupParticipant(
+        firstname: member['firstname'] as String?,
+        surname: member['surname'] as String?,
+        lastname: member['lastname'] as String?,
+        isMe: member['isMe'] == true,
+        totals: {
+          for (final entry in totals.entries)
+            if (_types[entry.key] != null)
+              _types[entry.key]!: PeriodTotals(
+                week: figuresFromJson((entry.value as Map)['week']),
+                month: figuresFromJson((entry.value as Map)['month']),
+              ),
+        },
+      );
+    }).toList();
   }
 
   // ─── DTO → JSON ──────────────────────────────────
@@ -60,4 +168,40 @@ class GroupDTO {
   //         .toList(),
   //   };
   // }
+}
+
+class ActivityGroupDTO {
+  const ActivityGroupDTO._();
+
+  static ActivityGroup fromJson(Map<String, dynamic> json) {
+    return ActivityGroup(
+      activityGroupID: (json['activityGroupID'] as num).toInt(),
+      name: json['name'] ?? '',
+      description: json['description'] ?? '',
+      type: switch (json['activityType']) {
+        'running' => ActivityGroupType.running,
+        'cycling' => ActivityGroupType.cycling,
+        _ => ActivityGroupType.walk,
+      },
+      progress: GroupDTO.progressFromJson(json),
+      members: GroupDTO.membersFromJson(json['members']),
+    );
+  }
+}
+
+class MyGroupsDTO {
+  const MyGroupsDTO._();
+
+  static MyGroups fromJson(Map<String, dynamic> json) {
+    final group = json['group'];
+    final activityGroup = json['activityGroup'];
+    return MyGroups(
+      group: group is Map<String, dynamic>
+          ? GroupDTO.fromJson(group).toDomain()
+          : null,
+      activityGroup: activityGroup is Map<String, dynamic>
+          ? ActivityGroupDTO.fromJson(activityGroup)
+          : null,
+    );
+  }
 }

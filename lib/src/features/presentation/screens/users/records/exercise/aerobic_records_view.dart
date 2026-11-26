@@ -5,43 +5,85 @@ import 'package:salud_ulv_app/src/core/models/exercises.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_state.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_bloc.dart'; // UC-208
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_event.dart'; // UC-208
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_state.dart'; // UC-208
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/profile_page.dart'; // UC-208
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/exercise/empty_exercise_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/fomaters.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/aerobic_summary_content.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/route_points.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_cards.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_metric_chart.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart'; // UC-204
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/exercise_list_widgets.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/goal_widgets.dart'; // UC-208
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_map_card.dart';
 
-// UC-203 · PANTALLA "ACTIVIDAD" PARA RUNNING Y CICLISMO (archivo nuevo)
+// UC-203 · PANTALLA "ACTIVIDAD" DE LAS ACTIVIDADES AERÓBICAS
 //
-// Mismo diseño que la pantalla de caminatas (mockup "Actividad"): paginador
-// de fecha y tres tarjetas: Resumen, Ruta recorrida y Estadísticas.
+// Diseño del mockup "Actividad": paginador de fecha y tres tarjetas: Resumen,
+// Ruta recorrida y Estadísticas.
 //
-// Running y ciclismo eran dos copias casi idénticas, así que comparten esta
-// vista. Cada página (RunningRecordsPage / CyclingRecordsPage) conserva su
+// Caminata, running y ciclismo comparten esta vista. Cada página
+// (WalkRecordsPage / RunningRecordsPage / CyclingRecordsPage) conserva su
 // propio MultiBlocProvider con su repositorio y solo indica lo que cambia:
-//  - [averageSpeedOf]: la velocidad promedio vive en cada modelo por separado.
+//  - [title]: título del AppBar.
+//  - [stepsOf]: solo caminata. El anillo mide pasos en lugar de distancia, el
+//    resumen muestra la distancia y la gráfica ofrece los pasos.
+//  - [averageSpeedOf]: running y ciclismo. La velocidad promedio vive en cada
+//    modelo por separado; se muestra en el resumen y en la gráfica.
 //  - [showCadence]: ciclismo no registra cadencia (el rastreador la guarda
 //    siempre en 0), por lo que no se muestra ni su dato ni su gráfica.
 //
-// Diferencias con caminata: el anillo mide distancia (meta de 10 km, la misma
-// de antes: 10000 m) en lugar de pasos, y se muestra velocidad.
+// UC-208: la meta del anillo sale de las metas de la persona según
+// [categoryID].
+//
+// CAMBIO: la caminata vuelve a usar esta vista (se agregó [stepsOf] y
+// [averageSpeedOf] pasó a ser opcional) y el AppBar usa widget.title.
+//
+// CAMBIO (UC-204): botón "Historial completo" ([historyBuilder]) y apertura en
+// un registro concreto ([initialActivityID]), usada al tocar uno del historial.
 class AerobicRecordsView<T extends IAerobics> extends StatefulWidget {
   const AerobicRecordsView({
     super.key,
-    required this.averageSpeedOf,
+    required this.title,
+    required this.categoryID, // UC-208
+    this.stepsOf,
+    this.averageSpeedOf,
     this.showCadence = true,
-  });
+    this.historyBuilder, // UC-204
+    this.initialActivityID, // UC-204
+  }) : assert(
+         (stepsOf == null) != (averageSpeedOf == null),
+         'Indica stepsOf (caminata) o averageSpeedOf (running / ciclismo)',
+       );
+
+  /// Título del AppBar.
+  final String title;
+
+  /// UC-208: ejercicio (ExerciseCategoryIds): decide de cuál de las metas de la
+  /// persona se toma la del anillo.
+  final int categoryID;
+
+  /// Pasos del registro. Si se indica, la pantalla se centra en los pasos.
+  final int? Function(T activity)? stepsOf;
 
   /// Velocidad promedio del registro en m/s.
-  final double? Function(T activity) averageSpeedOf;
+  final double? Function(T activity)? averageSpeedOf;
 
   final bool showCadence;
+
+  /// UC-204: pantalla del historial completo. Sin ella no se muestra el botón
+  /// (p. ej. cuando esta pantalla se abrió desde el propio historial).
+  final WidgetBuilder? historyBuilder;
+
+  /// UC-204: registro en el que abre la pantalla; por defecto, el más reciente.
+  final String? initialActivityID;
 
   @override
   State<AerobicRecordsView<T>> createState() => _AerobicRecordsViewState<T>();
@@ -49,18 +91,25 @@ class AerobicRecordsView<T extends IAerobics> extends StatefulWidget {
 
 class _AerobicRecordsViewState<T extends IAerobics>
     extends State<AerobicRecordsView<T>> {
-  /// Meta del anillo en kilómetros (antes: 10000 m).
-  static const _distanceGoalKm = 10;
-
   List<T> records = [];
   int? _index;
+
 
   bool get _hasPrevious => (_index ?? 0) > 0;
   bool get _hasNext => _index != null && _index! < records.length - 1;
 
+  // String get title => 'Actividad';
+
   void _onRecordsLoaded(List<T> list) {
     records = list;
-    // Se elige el más reciente solo la primera vez y se mantiene en rango.
+    // Se elige el pedido (UC-204) o el más reciente solo la primera vez y se
+    // mantiene en rango.
+    if (_index == null && widget.initialActivityID != null) {
+      final found = list.indexWhere(
+        (r) => r.activityID == widget.initialActivityID,
+      );
+      if (found >= 0) _index = found;
+    }
     _index = (_index ?? list.length - 1).clamp(0, list.length - 1);
   }
 
@@ -85,6 +134,7 @@ class _AerobicRecordsViewState<T extends IAerobics>
   @override
   void initState() {
     super.initState();
+    context.read<ExerciseGoalsBloc>().add(const LoadExerciseGoalsEvent()); // UC-208
     context.read<ExerciseGetAllBLoc>().add(ExerciseGetAllEvent());
   }
 
@@ -96,11 +146,12 @@ class _AerobicRecordsViewState<T extends IAerobics>
         elevation: 0,
         centerTitle: true,
         title: CustomTextWidget(
-          label: 'Actividad',
+          label: widget.title,
           fontSize: context.fontsSize.headline,
           fontWeight: FontWeight.w800,
         ),
       ),
+
       body: SafeArea(
         child: MultiBlocListener(
           listeners: [
@@ -164,7 +215,9 @@ class _AerobicRecordsViewState<T extends IAerobics>
     final registeredAt = activity.registeredAt ?? DateTime.now();
     final duration = activity.duration ?? Duration.zero;
     final distanceMeters = activity.distance ?? 0;
-    final averageSpeed = widget.averageSpeedOf(activity);
+    // CAMBIO: con stepsOf (caminata) el anillo y el titular cuentan pasos.
+    final countsSteps = widget.stepsOf != null;
+    final steps = widget.stepsOf?.call(activity) ?? 0;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(spacing.md),
@@ -181,26 +234,63 @@ class _AerobicRecordsViewState<T extends IAerobics>
           ),
           SizedBox(height: spacing.lg),
 
-          // ── Resumen ──────────────────────────────────────────────
-          ActivitySectionCard(
-            title: 'Resumen',
-            child: ActivitySummaryContent(
-              ringAmount: distanceMeters / 1000,
-              ringGoal: _distanceGoalKm,
-              ringLabel: 'km',
-              ringDecimals: 1,
-              headlineCaption: 'Has recorrido',
-              headline: formatKilometers(distanceMeters),
-              rows: [
-                (label: 'Tiempo', value: formatDurationLabel(duration)),
-                (label: 'Velocidad', value: formatSpeedKmh(averageSpeed)),
-                (
-                  label: 'Calorías',
-                  value:
-                      '${(activity.caloriesBurned ?? 0).toStringAsFixed(1)} kcal',
-                ),
-              ],
+          // ── Historial completo (UC-204) ──────────────────────────
+          if (widget.historyBuilder != null) ...[
+            SimpleButton(
+              label: 'Historial completo',
+              fontWeight: FontWeight.w700,
+              sameColorAsBorder: true,
+              color: context.colors.tertiary,
+              textColor: context.colors.textAlt,
+              fullWidth: true,
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: widget.historyBuilder!),
+              ),
             ),
+            SizedBox(height: spacing.lg),
+          ],
+
+          // ── Meta (UC-208) ────────────────────────────────────────
+          // Invita a establecer una meta propia mientras se usa la
+          // predeterminada, y el resumen usa la meta vigente.
+          BlocBuilder<ExerciseGoalsBloc, ExerciseGoalsState>(
+            builder: (context, goalsState) {
+              final goals = goalsState.goals;
+              final goal = goals.targetFor(widget.categoryID);
+
+              return Column(
+                children: [
+                  if (!goals.isCustom(widget.categoryID)) ...[
+                    GoalIncentiveBanner(
+                      categoryID: widget.categoryID,
+                      currentTarget: goal,
+                      onSetGoal: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const ProfileMainPage(),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: spacing.lg),
+                  ],
+
+                  // ── Resumen ──────────────────────────────────────────
+                  // CAMBIO: el contenido pasó a AerobicSummaryContent, que
+                  // también usa la actividad reciente del Home.
+                  ActivitySectionCard(
+                    title: 'Resumen',
+                    child: AerobicSummaryContent(
+                      activity: activity,
+                      categoryID: widget.categoryID,
+                      goal: goal,
+                      steps: countsSteps ? steps : null,
+                      averageSpeed: widget.averageSpeedOf?.call(activity),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           SizedBox(height: spacing.lg),
 
@@ -295,17 +385,29 @@ class _AerobicRecordsViewState<T extends IAerobics>
     final times = data.map((s) => s.timestampMs).toList();
 
     return [
-      ActivityChartMetric(
-        label: 'Velocidad',
-        unit: 'km/h',
-        icon: Icons.speed,
-        summaryValue: formatSpeedKmh(widget.averageSpeedOf(activity)),
-        // Las muestras guardan m/s.
-        values: data
-            .map((s) => s.speed == null ? null : s.speed! * 3.6)
-            .toList(),
-        times: times,
-      ),
+      // CAMBIO: la primera gráfica es Pasos (caminata) o Velocidad (resto).
+      if (widget.stepsOf != null)
+        ActivityChartMetric(
+          label: 'Pasos',
+          unit: 'pasos',
+          icon: Icons.directions_walk,
+          decimals: 0,
+          summaryValue: widget.stepsOf!(activity)?.toString(),
+          values: data.map((s) => s.steps?.toDouble()).toList(),
+          times: times,
+        )
+      else
+        ActivityChartMetric(
+          label: 'Velocidad',
+          unit: 'km/h',
+          icon: Icons.speed,
+          summaryValue: formatSpeedKmh(widget.averageSpeedOf!(activity)),
+          // Las muestras guardan m/s.
+          values: data
+              .map((s) => s.speed == null ? null : s.speed! * 3.6)
+              .toList(),
+          times: times,
+        ),
       ActivityChartMetric(
         label: 'Distancia',
         unit: 'm',

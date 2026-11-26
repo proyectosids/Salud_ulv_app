@@ -39,16 +39,19 @@ class UserDTO {
         : null,
   );
 
+  // Users.firstname/surname/lastname/email/createdAt son NOT NULL en SQLite: una
+  // cuenta con algún dato nulo en la API (p. ej. sin segundo apellido) hacía
+  // fallar el guardado local. Aquí nunca se manda null.
   Map<String, dynamic> toMap() => {
     'userUUID': userUUID,
     'userCode': userCode,       
-    'firstname': firstname,
-    'surname': surname,
-    'lastname': lastname,
-    'email': email,
+    'firstname': firstname ?? '',
+    'surname': surname ?? '',
+    'lastname': lastname ?? '',
+    'email': email ?? '',
     'currentRole': currentRole,
     'roles': jsonEncode(roles),  // to make it a single string
-    'createdAt': createdAt?.toIso8601String(),
+    'createdAt': (createdAt ?? DateTime.now().toUtc()).toIso8601String(),
   };
 
 

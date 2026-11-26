@@ -14,6 +14,8 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/anthro_bloc/anthro_
 import 'package:salud_ulv_app/src/features/presentation/bloc/anthro_bloc/anthro_state.dart';
 
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/anthropometrics/add_advan_anthro_page.dart';
+// UC-304: historial completo
+import 'package:salud_ulv_app/src/features/presentation/screens/users/records/anthropometrics/anthro_full_list_page.dart';
 // UC-303: pantalla de selección de registros a comparar
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/anthropometrics/compare_anthro_select_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/anthropometrics/register_basic_anthro_page.dart';
@@ -25,13 +27,26 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/exercise_list_widgets.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/value_range.dart';
+// CAMBIO (indicadores): todos los datos usan AnthroRangeIndicator
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/anthro_range_indicator.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/containers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/data_tiles.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
+// CAMBIO (UC-304): botón "Historial completo" y apertura en un registro
+// concreto ([initialRecordID]), usada al tocar uno del historial.
 class AnthroRecordsPage extends StatelessWidget {
-  const AnthroRecordsPage({super.key});
+  const AnthroRecordsPage({
+    super.key,
+    this.initialRecordID,
+    this.showHistoryButton = true,
+  });
+
+  /// UC-304: registro en el que abre la pantalla; por defecto, el más reciente.
+  final String? initialRecordID;
+
+  /// UC-304: false cuando la pantalla se abrió desde el propio historial.
+  final bool showHistoryButton;
 
   @override
   Widget build(BuildContext context) {
@@ -63,13 +78,22 @@ class AnthroRecordsPage extends StatelessWidget {
           ),
         ),
       ],
-      child: const _AnthroRecordsPage(),
+      child: _AnthroRecordsPage(
+        initialRecordID: initialRecordID,
+        showHistoryButton: showHistoryButton,
+      ),
     );
   }
 }
 
 class _AnthroRecordsPage extends StatefulWidget {
-  const _AnthroRecordsPage();
+  const _AnthroRecordsPage({
+    required this.initialRecordID,
+    required this.showHistoryButton,
+  });
+
+  final String? initialRecordID;
+  final bool showHistoryButton;
 
   @override
   State<_AnthroRecordsPage> createState() => _AnthroRecordsPageState();
@@ -81,6 +105,9 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
   List<Anthropometrics> records = [];
 
   int _index = 0;
+
+  // UC-304: registro pedido que todavía no se ha ubicado en la lista.
+  late String? _pendingRecordID = widget.initialRecordID;
 
   bool get _hasPrevious => _index > 0;
   bool get _hasNext => _index < records.length - 1;
@@ -145,6 +172,19 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
     );
   }
 
+  // UC-304: paso 1 del flujo, el usuario presiona "Historial completo". Al
+  // volver se refresca: desde el historial se pueden agregar datos.
+  Future<void> _openHistory() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const AllAnthroRecordsPage()),
+    );
+
+    if (!mounted) return;
+
+    _refreshAnthroData();
+  }
+
   void _goPrevious() {
     if (!_hasPrevious) return;
 
@@ -163,16 +203,31 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
     });
   }
 
+  // CAMBIO (indicadores): rango de IMC según el sexo. Mientras no se haya
+  // evaluado se usa el de hombre (misma regla que sin sexo registrado).
+  ({num min, num max}) _bmiRange(AnthroState state) {
+    final ranges = switch (state) {
+      AnthroEvaluated() => state.anthroRanges,
+      AnthroRangesLoaded() => state.anthroRanges,
+      _ => null,
+    };
+    final fallback = AnthroMetrics.men['IMC']!;
+
+    return ranges?['IMC'] ?? (min: fallback.min, max: fallback.max);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.colors.background,
       appBar: AppBar(
         elevation: 0,
+        centerTitle: true,
         title: CustomTextWidget(
           label: 'Antropometría',
           fontWeight: FontWeight.w700,
           fontSize: context.fontsSize.headline,
+          // textAlign: .center,
         ),
       ),
       body: SafeArea(
@@ -224,6 +279,15 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
 
                 records = state.data!;
 
+                // UC-304: abre en el registro pedido, solo la primera vez.
+                if (_pendingRecordID != null) {
+                  final found = records.indexWhere(
+                    (r) => r.anthropometricID == _pendingRecordID,
+                  );
+                  if (found >= 0) _index = found;
+                  _pendingRecordID = null;
+                }
+
                 // Evita acceder a un índice que ya no existe
                 // después de actualizar la lista.
                 if (_index >= records.length) {
@@ -237,15 +301,15 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
                 final current = records[_index];
                 context.read<EvalRecentAnthroBloc>().add(AnthroEvaluationEvent(current.anthropometricID!));
 
-                debugPrint('Data in UI ------');
-                debugPrint(current.anthropometricID);
-                debugPrint(current.height.toString());
-                debugPrint(current.weight.toString());
-                debugPrint(current.smm.toString());
-                debugPrint(current.bodyFatPercentage.toString());
-                debugPrint(current.fatMass.toString());
-                debugPrint(current.bmi.toString());
-                debugPrint(current.whr.toString());
+                // debugPrint('Data in UI ------');
+                // debugPrint(current.anthropometricID);
+                // debugPrint(current.height.toString());
+                // debugPrint(current.weight.toString());
+                // debugPrint(current.smm.toString());
+                // debugPrint(current.bodyFatPercentage.toString());
+                // debugPrint(current.fatMass.toString());
+                // debugPrint(current.bmi.toString());
+                // debugPrint(current.whr.toString());
 
                 return SingleChildScrollView(
                   key: _formKey,
@@ -266,6 +330,20 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
                         ),
 
                         SizedBox(height: context.spacing.lg),
+
+                        // ── Historial completo (UC-304) ─────────────
+                        if (widget.showHistoryButton) ...[
+                          SimpleButton(
+                            label: 'Historial completo',
+                            fontWeight: FontWeight.w700,
+                            sameColorAsBorder: true,
+                            color: context.colors.tertiary,
+                            textColor: context.colors.textAlt,
+                            fullWidth: true,
+                            onPressed: _openHistory,
+                          ),
+                          SizedBox(height: context.spacing.sm),
+                        ],
 
                         Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -346,17 +424,23 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
 
                                   SizedBox(height: context.spacing.lg),
 
+                                  // CAMBIO (indicadores): antes tenía una escala
+                                  // fija de prueba (0 a 20).
                                   if (current.bmi != null)
-                                    ValueRangeIndicator(
-                                      value: current.bmi!,
-                                      min: 0,
-                                      max: 20,
-                                      showTitleAndValue: true,
-                                      showMinMax: true,
-                                      statusLabel: 'xd',
-                                      title: 'Indice de masa corporal',
-                                      description:
-                                          'El IMC relaciona tu peso con tu altura para orientarte sobre si estás en un rango de peso saludable.',
+                                    BlocBuilder<
+                                      EvalRecentAnthroBloc,
+                                      AnthroState
+                                    >(
+                                      // Al cambiar de registro se conserva el
+                                      // rango mientras se vuelve a evaluar.
+                                      buildWhen: (_, state) =>
+                                          state is! AnthroLoading,
+                                      builder: (context, evaluationState) =>
+                                          AnthroRangeIndicator(
+                                            metricKey: 'IMC',
+                                            value: current.bmi!,
+                                            range: _bmiRange(evaluationState),
+                                          ),
                                     ),
                                 ],
                               ),
@@ -370,13 +454,14 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
                                   final anthroRanges =
                                       evaluationState.anthroRanges!;
 
+                                  // CAMBIO (indicadores): se quitó el IMC de
+                                  // aquí; ya se muestra en "Datos básicos".
                                   final currentValues = {
                                     'Peso': current.weight,
                                     'Masa Músculo Esquelética': current.smm,
                                     'Masa grasa': current.fatMass,
                                     'Porcentaje grasa':
                                         current.bodyFatPercentage,
-                                    'IMC': current.bmi,
                                     'ICC': current.whr,
                                   };
 
@@ -405,23 +490,25 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
 
                                         SizedBox(height: context.spacing.md),
 
-                                        for (final entry in availableEntries)
-                                          Padding(
-                                            padding: EdgeInsets.only(
-                                              bottom: context.spacing.md,
+                                        // CAMBIO (indicadores): mismo formato
+                                        // que el IMC, separados por una línea.
+                                        for (final (i, entry)
+                                            in availableEntries.indexed) ...[
+                                          if (i > 0) ...[
+                                            CustomDivider(),
+                                            SizedBox(
+                                              height: context.spacing.lg,
                                             ),
-                                            child: ValueRangeIndicator(
-                                              showMinMax: true,
-                                              // decimals: ,
+                                          ],
 
-                                              fontSize:
-                                                  context.fontsSize.caption,
-                                              value: currentValues[entry.key]!,
-                                              min: entry.value.min.toDouble(),
-                                              max: entry.value.max.toDouble(),
-                                              title: entry.key,
-                                            ),
+                                          AnthroRangeIndicator(
+                                            metricKey: entry.key,
+                                            value: currentValues[entry.key]!,
+                                            range: entry.value,
                                           ),
+
+                                          SizedBox(height: context.spacing.md),
+                                        ],
 
                                         SizedBox(height: context.spacing.sm),
 

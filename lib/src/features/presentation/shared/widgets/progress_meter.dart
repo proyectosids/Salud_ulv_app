@@ -98,45 +98,57 @@ class CircularProgressMeter extends StatelessWidget {
           ),
 
           // Center content
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                FaIcon(icon, size: context.iconSize.sm, color: colors.primary),
-                SizedBox(height: spacing.xs),
-              ],
-
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: _format(amount),
-                      style: TextStyle(
-                        fontSize: context.fontsSize.headline,
-                        fontWeight: FontWeight.bold,
-                        color: colors.textPrimary,
-                      ),
+          // CAMBIO (anillo pequeño del Home): si las cifras no caben dentro
+          // del anillo se reducen en vez de montarse sobre él.
+          Padding(
+            padding: EdgeInsets.all(safeStrokeWidth + safeSize * 0.05),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    FaIcon(
+                      icon,
+                      size: context.iconSize.sm,
+                      color: colors.primary,
                     ),
+                    SizedBox(height: spacing.xs),
+                  ],
+
+                  Text.rich(
                     TextSpan(
-                      text: ' / ${_format(goalAmount)}',
-                      style: TextStyle(
-                        fontSize: context.fontsSize.body,
-                        fontWeight: FontWeight.w400,
-                        color: colors.textPrimary,
-                      ),
+                      children: [
+                        TextSpan(
+                          text: _format(amount),
+                          style: TextStyle(
+                            fontSize: context.fontsSize.headline,
+                            fontWeight: FontWeight.bold,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' / ${_format(goalAmount)}',
+                          style: TextStyle(
+                            fontSize: context.fontsSize.body,
+                            fontWeight: FontWeight.w400,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  if (label != null && label!.isNotEmpty) ...[
+                    SizedBox(height: spacing.xs),
+                    CustomTextWidget(
+                      label: label!,
+                      fontSize: context.fontsSize.caption,
                     ),
                   ],
-                ),
+                ],
               ),
-
-              if (label != null && label!.isNotEmpty) ...[
-                SizedBox(height: spacing.xs),
-                CustomTextWidget(
-                  label: label!,
-                  fontSize: context.fontsSize.caption,
-                ),
-              ],
-            ],
+            ),
           ),
         ],
       ),

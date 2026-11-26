@@ -175,9 +175,11 @@ class _SignUpPageState extends State<_SignUpPage> {
           // confirmedPw: _confirmPwdController.text.trim(),
         ),
       );
-      context.read<SendOTPBloc>().add(
-        SendOTPEvent(_emailController.text.trim()),
-      );
+      // El código ya NO se envía aquí al mismo tiempo que se validan los datos:
+      // si la matrícula/correo eran inválidos o ya existían, igual salía el
+      // correo y la pantalla mostraba a la vez el error y "Código de
+      // verificación enviado". Ahora se envía al pasar la validación (ver el
+      // listener de RegisterCredentialsBloc).
     } else if (_currentStep == 1) {
       context.read<CheckOTPBloc>().add(
         CheckOPTEvent(_otpController.text.trim(), _emailController.text.trim()),
@@ -224,498 +226,492 @@ class _SignUpPageState extends State<_SignUpPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BackgroundContainer(
-      gradientColors: [
-        context.colors.tertiary,
-        context.colors.secondary,
-        // context.colors.primary,
-      ],
-      stops: [0, 0.5],
-
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          top: true,
-          bottom: true,
-
-          child: MultiBlocListener(
-            listeners: [
-              BlocListener<RegisterUserBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is Authenticated) {
-                    _registrationCompleted = true;
-                    context.read<LoginBloc>().add(
-                      LoginEvent(
-                        input: _emailController.text.trim(),
-                        password: _passwordController.text.trim(),
+    return Scaffold(
+      backgroundColor: context.colors.background,
+      body: SafeArea(
+        top: true,
+        bottom: true,
+    
+        child: MultiBlocListener(
+          listeners: [
+            BlocListener<RegisterUserBloc, AuthState>(
+              listener: (context, state) {
+                if (state is Authenticated) {
+                  _registrationCompleted = true;
+                  context.read<LoginBloc>().add(
+                    LoginEvent(
+                      input: _emailController.text.trim(),
+                      password: _passwordController.text.trim(),
+                    ),
+                  );
+                }
+    
+                if (state is AuthError) {
+                  setState(() => _finalSubmissionInProgress = false);
+                  CustomSnackBar.showError(context, state.message);
+                }
+              },
+            ),
+    
+            BlocListener<LoginBloc, AuthState>(
+              listener: (context, state) {
+                if (state is Authenticated) {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MainWrapper()),
+                    (route) => false,
+                  );
+                }
+    
+                if (state is AuthError) {
+                  setState(() => _finalSubmissionInProgress = false);
+                  CustomSnackBar.showError(
+                    context,
+                    _registrationCompleted
+                        ? 'La cuenta fue creada, pero no se pudo iniciar sesión. Inténtalo nuevamente.'
+                        : state.message,
+                  );
+                }
+              },
+            ),
+    
+            BlocListener<RegisterCredentialsBloc, AuthState>(
+              listener: (context, state) {
+                if (state is ContinueAuth) {
+                  if (state.isCorrect) {
+                    setState(() {
+                      _currentStep++;
+                    });
+                    context.read<SendOTPBloc>().add(
+                      SendOTPEvent(_emailController.text.trim()),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Please check your credentials'),
                       ),
                     );
                   }
-
-                  if (state is AuthError) {
-                    setState(() => _finalSubmissionInProgress = false);
-                    CustomSnackBar.showError(context, state.message);
-                  }
-                },
-              ),
-
-              BlocListener<LoginBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is Authenticated) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MainWrapper()),
-                      (route) => false,
-                    );
-                  }
-
-                  if (state is AuthError) {
-                    setState(() => _finalSubmissionInProgress = false);
+                }
+    
+                if (state is AuthError) {
+                  CustomSnackBar.showError(context, state.message);
+                }
+              },
+            ),
+    
+            BlocListener<SendOTPBloc, AuthState>(
+              listener: (context, state) {
+                if (state is OtpSent) {
+                  CustomSnackBar.showSuccess(
+                    context,
+                    "Código de verificación enviado",
+                  );
+                }
+    
+                if (state is AuthError) {
+                  CustomSnackBar.showError(context, state.message);
+                }
+              },
+            ),
+    
+            BlocListener<CheckOTPBloc, AuthState>(
+              listener: (context, state) {
+                if (state is ContinueAuth) {
+                  if (state.isCorrect) {
+                    setState(() {
+                      _currentStep++;
+                    });
+                  } else {
                     CustomSnackBar.showError(
                       context,
-                      _registrationCompleted
-                          ? 'La cuenta fue creada, pero no se pudo iniciar sesión. Inténtalo nuevamente.'
-                          : state.message,
+                      "Corrobore su código o genere uno nuevo",
                     );
                   }
-                },
-              ),
-
-              BlocListener<RegisterCredentialsBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is ContinueAuth) {
-                    if (state.isCorrect) {
-                      setState(() {
-                        _currentStep++;
-                      });
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please check your credentials'),
-                        ),
-                      );
-                    }
-                  }
-
-                  if (state is AuthError) {
-                    CustomSnackBar.showError(context, state.message);
-                  }
-                },
-              ),
-
-              BlocListener<SendOTPBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is OtpSent) {
-                    CustomSnackBar.showSuccess(
-                      context,
-                      "Código de verificación enviado",
-                    );
-                  }
-
-                  if (state is AuthError) {
-                    CustomSnackBar.showError(context, state.message);
-                  }
-                },
-              ),
-
-              BlocListener<CheckOTPBloc, AuthState>(
-                listener: (context, state) {
-                  if (state is ContinueAuth) {
-                    if (state.isCorrect) {
-                      setState(() {
-                        _currentStep++;
-                      });
-                    } else {
-                      CustomSnackBar.showError(
-                        context,
-                        "Corrobore su código o genere uno nuevo",
-                      );
-                    }
-                  }
-
-                  if (state is AuthError) {
-                    CustomSnackBar.showError(context, state.message);
-                  }
-                },
-              ),
-            ],
-
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: EdgeInsets.all(context.spacing.sm),
-                child: Column(
-                  crossAxisAlignment: .start,
-                  mainAxisSize: .min,
-
-                  children: [
-                    SizedBox(height: context.spacing.xxl),
-
-                    CustomTextWidget(
-                      label: "¡Unete a Salud ULV!",
-                      color: context.colors.textSecondary,
-                      fontSize: context.fontsSize.display,
-                      fontWeight: FontWeight.w700,
-                    ),
-
-                    SizedBox(height: context.spacing.sm),
-
-                    CustomTextWidget(
-                      label: "Crea una cuenta",
-                      color: context.colors.textSecondary,
-                      fontSize: context.fontsSize.body,
-                      // fontWeight: FontWeight.w700,
-                    ),
-
-                    SizedBox(height: context.spacing.md),
-
-                    BackgroundContainer(
-                      // pHeight: 600,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CustomStepper(
-                            currentStep: _currentStep,
-                            stepTitles: [
-                              'Credenciales',
-                              'Verficar correo',
-                              'Información personal',
-                            ],
-
-                            isLoading: isLoading,
-
-                            onContinue: _onStepContinue,
-                            onCancel: isLoading ? null : _onStepCancel,
-
-                            stepContent: switch (_currentStep)
-                            // ─────────────────────────────
-                            // STEP 0 - CREDENCIALES
-                            // ─────────────────────────────
-                            {
-                              0 => Form(
-                                key: _formKeys[0],
-                                child: BlocBuilder<RegisterCredentialsBloc, AuthState>(
-                                  builder: (context, _) {
-                                    return Column(
-                                      children: [
-                                        CustomTextFormField(
-                                          label: "Matrícula o código",
-                                          controller: _userCodeController,
-                                          keyboardType: TextInputType.number,
-                                          prefixIcon: FontAwesomeIcons.hashtag,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Ingresa tu matrícula ULV",
-                                          ),
-                                          // errorText: userCodeError,
+                }
+    
+                if (state is AuthError) {
+                  CustomSnackBar.showError(context, state.message);
+                }
+              },
+            ),
+          ],
+    
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.all(context.spacing.md),
+              child: Column(
+                crossAxisAlignment: .start,
+                mainAxisSize: .min,
+    
+                children: [
+                  SizedBox(height: context.spacing.xxl),
+    
+                  CustomTextWidget(
+                    label: "¡Unete a Salud ULV!",
+                    color: context.colors.textSecondary,
+                    fontSize: context.fontsSize.display,
+                    fontWeight: FontWeight.w700,
+                  ),
+    
+                  SizedBox(height: context.spacing.sm),
+    
+                  CustomTextWidget(
+                    label: "Crea una cuenta",
+                    color: context.colors.textSecondary,
+                    fontSize: context.fontsSize.body,
+                    // fontWeight: FontWeight.w700,
+                  ),
+    
+                  SizedBox(height: context.spacing.md),
+    
+                  BackgroundContainer(
+                    // pHeight: 600,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CustomStepper(
+                          currentStep: _currentStep,
+                          stepTitles: [
+                            'Credenciales',
+                            'Verficar correo',
+                            'Información personal',
+                          ],
+    
+                          isLoading: isLoading,
+    
+                          onContinue: _onStepContinue,
+                          onCancel: isLoading ? null : _onStepCancel,
+    
+                          stepContent: switch (_currentStep)
+                          // ─────────────────────────────
+                          // STEP 0 - CREDENCIALES
+                          // ─────────────────────────────
+                          {
+                            0 => Form(
+                              key: _formKeys[0],
+                              child: BlocBuilder<RegisterCredentialsBloc, AuthState>(
+                                builder: (context, _) {
+                                  return Column(
+                                    children: [
+                                      CustomTextFormField(
+                                        label: "Matrícula o código",
+                                        controller: _userCodeController,
+                                        keyboardType: TextInputType.number,
+                                        prefixIcon: FontAwesomeIcons.hashtag,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Ingresa tu matrícula ULV",
                                         ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        CustomTextFormField(
-                                          label: "Correo electrónico",
-                                          controller: _emailController,
-                                          keyboardType:
-                                              TextInputType.emailAddress,
-                                          prefixIcon: FontAwesomeIcons.envelope,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Ingresa un correo electrónico",
-                                          ),
-                                          // errorText: emailError,
+                                        // errorText: userCodeError,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      CustomTextFormField(
+                                        label: "Correo electrónico",
+                                        controller: _emailController,
+                                        keyboardType:
+                                            TextInputType.emailAddress,
+                                        prefixIcon: FontAwesomeIcons.envelope,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Ingresa un correo electrónico",
                                         ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        CustomPasswordField(
-                                          label: "Contraseña",
-                                          controller: _passwordController,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Ingresa una contraseña",
-                                          ),
+                                        // errorText: emailError,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      CustomPasswordField(
+                                        label: "Contraseña",
+                                        controller: _passwordController,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Ingresa una contraseña",
                                         ),
-
-                                        SizedBox(height: context.spacing.sm),
-                                        PasswordRequirementsChecklist(
-                                          controller: _passwordController,
-                                        ),
-
-                                        // SizedBox(height: context.spacing.md),
-
-                                        // CustomPasswordField(
-                                        //   label: "Confirmar contraseña",
-                                        //   controller: _confirmPwdController,
-                                        //   validator: (v) {
-                                        //     if (v == null || v.isEmpty) {
-                                        //       return 'Porfavor confirma tu contraseña';
-                                        //     }
-
-                                        //     if (v != _passwordController.text) {
-                                        //       return 'Las contraseñas no son iguales';
-                                        //     }
-
-                                        //     return null;
-                                        //   },
-                                        // ),
-                                      ],
-                                    );
-                                  },
-                                ),
+                                      ),
+    
+                                      SizedBox(height: context.spacing.sm),
+                                      PasswordRequirementsChecklist(
+                                        controller: _passwordController,
+                                      ),
+    
+                                      // SizedBox(height: context.spacing.md),
+    
+                                      // CustomPasswordField(
+                                      //   label: "Confirmar contraseña",
+                                      //   controller: _confirmPwdController,
+                                      //   validator: (v) {
+                                      //     if (v == null || v.isEmpty) {
+                                      //       return 'Porfavor confirma tu contraseña';
+                                      //     }
+    
+                                      //     if (v != _passwordController.text) {
+                                      //       return 'Las contraseñas no son iguales';
+                                      //     }
+    
+                                      //     return null;
+                                      //   },
+                                      // ),
+                                    ],
+                                  );
+                                },
                               ),
-
-                              // ─────────────────────────────
-                              // STEP 1 - VERIFICAR CORREO
-                              // ─────────────────────────────
-                              1 => Form(
-                                key: _formKeys[1],
-                                child: BlocBuilder<CheckOTPBloc, AuthState>(
-                                  builder: (context, _) {
-                                    return Column(
-                                      // mainAxisAlignment: .start,
-                                      // crossAxisAlignment: .start,
-                                      mainAxisSize: .min,
-
-                                      children: [
-                                        CustomTextWidget(
-                                          label:
-                                              "Hemos enviado un código de verificación al correo ${_emailController.text}.",
+                            ),
+    
+                            // ─────────────────────────────
+                            // STEP 1 - VERIFICAR CORREO
+                            // ─────────────────────────────
+                            1 => Form(
+                              key: _formKeys[1],
+                              child: BlocBuilder<CheckOTPBloc, AuthState>(
+                                builder: (context, _) {
+                                  return Column(
+                                    // mainAxisAlignment: .start,
+                                    // crossAxisAlignment: .start,
+                                    mainAxisSize: .min,
+    
+                                    children: [
+                                      CustomTextWidget(
+                                        label:
+                                            "Hemos enviado un código de verificación al correo ${_emailController.text}.",
+                                        fontSize: context.fontsSize.caption,
+                                        textAlign: .left,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      CustomTextWidget(
+                                        label:
+                                            "Si no encuentra el código, revise en la sección de Spam",
+                                        fontSize: context.fontsSize.caption,
+                                        textAlign: .left,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.lg),
+    
+                                      // CustomTextFormField(
+                                      //   label: 'Código',
+                                      //   controller: _otpController,
+                                      //   prefixIcon: FontAwesomeIcons.key,
+                                      //   keyboardType: TextInputType.number,
+                                      //   validator: (v) => inputValidator(
+                                      //     v,
+                                      //     'Ingresa el código enviado',
+                                      //   ),
+                                      //   // errorText: otpError,
+                                      // ),
+                                      OtpInput(
+                                        length: 4,
+                                        controller: _otpController,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      GestureDetector(
+                                        onTap: () {
+                                          context.read<SendOTPBloc>().add(
+                                            SendOTPEvent(
+                                              _emailController.text.trim(),
+                                            ),
+                                          );
+                                        },
+                                        child: CustomTextWidget(
+                                          label: "Reenviar código",
                                           fontSize: context.fontsSize.caption,
-                                          textAlign: .left,
+                                          color: context.colors.secondary,
+                                          textAlign: .right,
                                         ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        CustomTextWidget(
-                                          label:
-                                              "Si no encuentra el código, revise en la sección de Spam",
-                                          fontSize: context.fontsSize.caption,
-                                          textAlign: .left,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+    
+                            // ─────────────────────────────
+                            // STEP 2 - INFORMACIÓN PERSONAL
+                            // ─────────────────────────────
+                            2 => Form(
+                              key: _formKeys[2],
+                              child: BlocBuilder<RegisterUserBloc, AuthState>(
+                                builder: (context, _) {
+                                  return Column(
+                                    children: [
+                                      CustomTextFormField(
+                                        label: "Nombre",
+                                        controller: _firstnameController,
+                                        prefixIcon: FontAwesomeIcons.user,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Porfavor ingresa tu nombre",
                                         ),
-
-                                        SizedBox(height: context.spacing.lg),
-
-                                        // CustomTextFormField(
-                                        //   label: 'Código',
-                                        //   controller: _otpController,
-                                        //   prefixIcon: FontAwesomeIcons.key,
-                                        //   keyboardType: TextInputType.number,
-                                        //   validator: (v) => inputValidator(
-                                        //     v,
-                                        //     'Ingresa el código enviado',
-                                        //   ),
-                                        //   // errorText: otpError,
-                                        // ),
-                                        OtpInput(
-                                          length: 4,
-                                          controller: _otpController,
+                                        // errorText: firstnameError,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      CustomTextFormField(
+                                        label: "Apellido paterno",
+                                        controller: _surnameController,
+                                        prefixIcon: FontAwesomeIcons.user,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Porfavor ingresa tu primer apellido",
                                         ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        GestureDetector(
-                                          onTap: () {
-                                            context.read<SendOTPBloc>().add(
-                                              SendOTPEvent(
-                                                _emailController.text.trim(),
-                                              ),
+                                        // errorText: surnameError,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+    
+                                      CustomTextFormField(
+                                        label: "Apellido materno",
+                                        controller: _lastnameController,
+                                        prefixIcon: FontAwesomeIcons.user,
+                                        validator: (v) => inputValidator(
+                                          v,
+                                          "Ingresa tu segundo apellido",
+                                        ),
+                                        // errorText: lastnameError,
+                                      ),
+    
+                                      SizedBox(height: context.spacing.xxl),
+    
+                                      CustomTextWidget(
+                                        label: "Ocupación en ULV",
+                                        fontSize: context.fontsSize.body,
+                                        fontWeight: .w700,
+                                        // fontWeight: FontWeight.w700,
+                                      ),
+                                      SizedBox(height: context.spacing.md),
+    
+                                      RadioGroup<int>(
+                                        groupValue: _typeID,
+                                        onChanged: (int? value) =>
+                                            setState(() => _typeID = value!),
+    
+                                        child: StatefulBuilder(
+                                          builder: (context, setDialogState) {
+                                            return Row(
+                                              children: [
+                                                Expanded(
+                                                  child: CustomSelectableCard(
+                                                    value: 1,
+                                                    groupValue: _typeID,
+                                                    onChanged: (value) {
+                                                      setState(
+                                                        () => _typeID = value,
+                                                      ); // updates page state
+                                                      setDialogState(
+                                                        () {},
+                                                      ); // tells the dialog to rebuild too
+                                                    },
+                                                    title: 'Empleado',
+                                                    info:
+                                                        'Podrás unirte a tu área de trabajo y vicerrectoria',
+                                                  ),
+                                                ),
+                                                SizedBox(
+                                                  width: context.spacing.sm,
+                                                ),
+                                                Expanded(
+                                                  child: CustomSelectableCard(
+                                                    value: 2,
+                                                    groupValue: _typeID,
+                                                    onChanged: (value) {
+                                                      setState(
+                                                        () => _typeID = value,
+                                                      );
+                                                      setDialogState(() {});
+                                                    },
+                                                    title: 'Estudiante',
+                                                    info:
+                                                        'Podrás unirte a tu facultad o materia específica',
+                                                  ),
+                                                ),
+                                              ],
                                             );
                                           },
-                                          child: CustomTextWidget(
-                                            label: "Reenviar código",
-                                            fontSize: context.fontsSize.caption,
-                                            color: context.colors.secondary,
-                                            textAlign: .right,
-                                          ),
                                         ),
-                                      ],
-                                    );
-                                  },
+                                      ),
+    
+                                      SizedBox(height: context.spacing.md),
+                                      CustomTextWidget(
+                                        label:
+                                            "No podrás cambiar este valor después",
+                                        fontSize: context.fontsSize.details,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+    
+                            _ => const SizedBox.shrink(),
+                          },
+                        ),
+    
+                        SizedBox(height: context.spacing.lg),
+    
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            CustomTextWidget(
+                              label: "¿Ya tienes una cuenta?",
+                              fontSize: context.fontsSize.caption,
+                            ),
+    
+                            SizedBox(width: context.spacing.xs),
+    
+                            GestureDetector(
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => SignInPage(),
                                 ),
                               ),
-
-                              // ─────────────────────────────
-                              // STEP 2 - INFORMACIÓN PERSONAL
-                              // ─────────────────────────────
-                              2 => Form(
-                                key: _formKeys[2],
-                                child: BlocBuilder<RegisterUserBloc, AuthState>(
-                                  builder: (context, _) {
-                                    return Column(
-                                      children: [
-                                        CustomTextFormField(
-                                          label: "Nombre",
-                                          controller: _firstnameController,
-                                          prefixIcon: FontAwesomeIcons.user,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Porfavor ingresa tu nombre",
-                                          ),
-                                          // errorText: firstnameError,
-                                        ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        CustomTextFormField(
-                                          label: "Apellido paterno",
-                                          controller: _surnameController,
-                                          prefixIcon: FontAwesomeIcons.user,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Porfavor ingresa tu primer apellido",
-                                          ),
-                                          // errorText: surnameError,
-                                        ),
-
-                                        SizedBox(height: context.spacing.md),
-
-                                        CustomTextFormField(
-                                          label: "Apellido materno",
-                                          controller: _lastnameController,
-                                          prefixIcon: FontAwesomeIcons.user,
-                                          validator: (v) => inputValidator(
-                                            v,
-                                            "Ingresa tu segundo apellido",
-                                          ),
-                                          // errorText: lastnameError,
-                                        ),
-
-                                        SizedBox(height: context.spacing.xxl),
-
-                                        CustomTextWidget(
-                                          label: "Ocupación en ULV",
-                                          fontSize: context.fontsSize.body,
-                                          fontWeight: .w700,
-                                          // fontWeight: FontWeight.w700,
-                                        ),
-                                        SizedBox(height: context.spacing.md),
-
-                                        RadioGroup<int>(
-                                          groupValue: _typeID,
-                                          onChanged: (int? value) =>
-                                              setState(() => _typeID = value!),
-
-                                          child: StatefulBuilder(
-                                            builder: (context, setDialogState) {
-                                              return Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: CustomSelectableCard(
-                                                      value: 1,
-                                                      groupValue: _typeID,
-                                                      onChanged: (value) {
-                                                        setState(
-                                                          () => _typeID = value,
-                                                        ); // updates page state
-                                                        setDialogState(
-                                                          () {},
-                                                        ); // tells the dialog to rebuild too
-                                                      },
-                                                      title: 'Empleado',
-                                                      info:
-                                                          'Podrás unirte a tu área de trabajo y vicerrectoria',
-                                                    ),
-                                                  ),
-                                                  SizedBox(
-                                                    width: context.spacing.sm,
-                                                  ),
-                                                  Expanded(
-                                                    child: CustomSelectableCard(
-                                                      value: 2,
-                                                      groupValue: _typeID,
-                                                      onChanged: (value) {
-                                                        setState(
-                                                          () => _typeID = value,
-                                                        );
-                                                        setDialogState(() {});
-                                                      },
-                                                      title: 'Estudiante',
-                                                      info:
-                                                          'Podrás unirte a tu facultad o materia específica',
-                                                    ),
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-
-                                        SizedBox(height: context.spacing.md),
-                                        CustomTextWidget(
-                                          label:
-                                              "No podrás cambiar este valor después",
-                                          fontSize: context.fontsSize.details,
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ),
-
-                              _ => const SizedBox.shrink(),
-                            },
-                          ),
-
-                          SizedBox(height: context.spacing.lg),
-
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              CustomTextWidget(
-                                label: "¿Ya tienes una cuenta?",
+                              child: CustomTextWidget(
+                                label: "Inicia sesión",
                                 fontSize: context.fontsSize.caption,
+                                color: context.colors.success,
                               ),
-
-                              SizedBox(width: context.spacing.xs),
-
-                              GestureDetector(
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => SignInPage(),
-                                  ),
-                                ),
-                                child: CustomTextWidget(
-                                  label: "Inicia sesión",
-                                  fontSize: context.fontsSize.caption,
-                                  color: context.colors.success,
-                                ),
+                            ),
+                          ],
+                        ),
+    
+                        SizedBox(height: context.spacing.md),
+    
+                        Column(
+                          mainAxisAlignment: .center,
+                          children: [
+                            CustomTextWidget(
+                              label:
+                                  "Al crear una cuenta, esta aceptando nuestra ",
+                              fontSize: context.fontsSize.details,
+                            ),
+                            SizedBox(width: context.spacing.xs),
+    
+                            GestureDetector(
+                              onTap: () => launchUrls(
+                                'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
                               ),
-                            ],
-                          ),
-
-                          SizedBox(height: context.spacing.md),
-
-                          Column(
-                            mainAxisAlignment: .center,
-                            children: [
-                              CustomTextWidget(
-                                label:
-                                    "Al crear una cuenta, esta aceptando nuestra ",
+    
+                              child: CustomTextWidget(
+                                label: "Politica de Privacidad.",
                                 fontSize: context.fontsSize.details,
+                                color: context.colors.textPrimary,
+                                fontWeight: .w700,
                               ),
-                              SizedBox(width: context.spacing.xs),
-
-                              GestureDetector(
-                                onTap: () => launchUrls(
-                                  'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
-                                ),
-
-                                child: CustomTextWidget(
-                                  label: "Politica de Privacidad.",
-                                  fontSize: context.fontsSize.details,
-                                  color: context.colors.textPrimary,
-                                  fontWeight: .w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-
-                    // SizedBox(height: context.spacing.xl),
-                  ],
-                ),
+                  ),
+    
+                  // SizedBox(height: context.spacing.xl),
+                ],
               ),
             ),
           ),

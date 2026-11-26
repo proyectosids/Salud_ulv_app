@@ -1,20 +1,20 @@
 
-import 'package:flutter/foundation.dart';
 import 'package:salud_ulv_app/src/core/models/group.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/group_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/user_repo.dart';
-import 'package:salud_ulv_app/src/core/repositories/services/check_connection_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/group_usecases.dart';
 
+// UC-401 (cambios): una lista vacía ya no se confunde con un error y lo que
+// falta (sesión u ocupación) se explica con un mensaje. Ya no se pregunta antes
+// por la conexión: si no hay red, la petición lo dice (connectivity_plus a
+// veces informa "sin conexión" con internet funcionando).
 class GetGroupsListUseCase implements IGetGroupListUseCase {
-  final ICheckConnectionRepo checkConnectionRepo;
   final IGroupRepo groupRepo;
   final ICurrentUserSession currentUserSession;
   final IMemberLocalRepo memberLocalRepo;
 
   const GetGroupsListUseCase(
-    this.checkConnectionRepo,
     this.groupRepo,
     this.currentUserSession,
     this.memberLocalRepo,
@@ -22,23 +22,20 @@ class GetGroupsListUseCase implements IGetGroupListUseCase {
 
   @override
   Future<List<IGroup>?> execute() async {
-    final hasConnection = await checkConnectionRepo.hasConnection();
-    if (!hasConnection) return null;
-
     final userUUID = await currentUserSession.getCurrentUserUUID();
-    if (userUUID == null) return null;
+    if (userUUID == null) {
+      throw const GroupRequestException(
+        'La sesión no está disponible. Inicia sesión nuevamente.',
+      );
+    }
 
     final userType = await memberLocalRepo.getMemberTypeID(userUUID);
-    debugPrint("typeID use case $userType");
-    if (userType == null) return null;
-
-    final groupList = await groupRepo.getGroupsList(userType);
-
-    if (groupList == null || groupList.isEmpty) {
-      return null;
+    if (userType != 1 && userType != 2) {
+      throw const GroupRequestException(
+        'Tu cuenta no tiene ocupación registrada (estudiante o empleado). Contacta a Salud ULV.',
+      );
     }
-    debugPrint("Lista de grupos en usecase: $groupList");
 
-    return groupList;
+    return await groupRepo.getGroupsList(userType!) ?? [];
   }
 }

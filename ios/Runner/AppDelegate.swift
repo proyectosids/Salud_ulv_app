@@ -1,6 +1,8 @@
 import Flutter
 import CoreMotion
 import UIKit
+import UserNotifications // UC-202: avisos locales de la caminata
+import workmanager_apple // UC-207: envío semanal en segundo plano
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -12,6 +14,21 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    // UC-207: el envío semanal de la sumatoria corre en un motor de Flutter en
+    // segundo plano; este callback le registra los plugins (sqflite, secure
+    // storage, notificaciones...). El identificador coincide con el de
+    // Info.plist y con weeklySyncTaskId (weekly_sync_scheduler.dart).
+    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+    }
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "com.azaiulv.saludUlvApp.weeklySummarySync"
+    )
+    // UC-202: iOS no tiene notificación fija como el servicio de Android; los
+    // avisos de pausa / detención automáticas son notificaciones locales. Este
+    // delegado (lo pide flutter_local_notifications) permite mostrarlas también
+    // con la app en primer plano.
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     if let controller = window?.rootViewController as? FlutterViewController {
       let channel = FlutterEventChannel(
         name: "com.azaiulv.salud_ulv_app/steps",

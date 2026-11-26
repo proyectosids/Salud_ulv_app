@@ -26,22 +26,23 @@ class EmptyAnthroPage extends StatelessWidget {
       backgroundColor: Colors.transparent,
       body: Center(
         child: Padding(
-          padding: EdgeInsets.all(context.spacing.lg),
+          padding: EdgeInsets.all(context.spacing.md),
           child: Column(
             children: [
-              SvgColorAsset(
-                assetPath: 'assets/images/personal-anthro.svg',
-                size: 125,
-                color: context.colors.tertiary,
-              ),
-              SizedBox(height: context.spacing.xl),
 
               CustomTextWidget(
                 label:
                     '¡Lleva un historial y evaluación de tus datos antropométricos!',
                 fontWeight: .w700,
-                fontSize: context.fontsSize.headline,
+                fontSize: context.fontsSize.title,
                 textAlign: TextAlign.center,
+              ),
+              SizedBox(height: context.spacing.lg),
+
+              SvgColorAsset(
+                assetPath: 'assets/images/personal-anthro.svg',
+                size: 125,
+                color: context.colors.tertiary,
               ),
               SizedBox(height: context.spacing.lg),
 
