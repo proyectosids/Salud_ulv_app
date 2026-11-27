@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart'; // ONBOARDING (debugPrint)
 import 'package:salud_ulv_app/src/core/models/roles.dart';
 import 'package:salud_ulv_app/src/core/models/user.dart';
+import 'package:salud_ulv_app/src/core/repositories/repos/onboarding_repo.dart'; // ONBOARDING
+import 'package:salud_ulv_app/src/core/usecase/onboarding/onboarding_usecase.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/core/repositories/repos/auth_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/user_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/check_connection_repo.dart';
@@ -15,13 +18,18 @@ class RegisterUserUsecase implements IRegisterMemberUseCase {
   final ITokenStorageRepo tokenStorageRepo;
   final ITokenRepo tokenRepo;
 
+  // ONBOARDING (parámetro agregado): opcional para no romper a quien ya
+  // construye este caso de uso sin él.
+  final IOnboardingRepo? onboarding;
+
   const RegisterUserUsecase(
     this.authExtRepo,
     this.userLocalRepo,
     this.checkConnectionRepo,
     this.tokenStorageRepo,
-    this.tokenRepo,
-  );
+    this.tokenRepo, {
+    this.onboarding,
+  });
 
   @override
   Future<void> execute(User user, String password, int typeID) async {
@@ -49,6 +57,17 @@ class RegisterUserUsecase implements IRegisterMemberUseCase {
       verificationToken,
     );
     if (!registered) throw Exception('Error al registrar usuario');
+
+    // ONBOARDING: la cuenta ya existe; se deja pendiente su bienvenida. Si no
+    // se puede guardar, el registro sigue siendo válido.
+    final email = user.email;
+    if (onboarding != null && email != null) {
+      try {
+        await onboarding!.savePendingAccount(normalizeOnboardingEmail(email));
+      } catch (error) {
+        debugPrint('No se pudo dejar pendiente la bienvenida: $error');
+      }
+    }
 
     return;
   }

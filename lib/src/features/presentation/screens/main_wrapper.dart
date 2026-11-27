@@ -66,6 +66,9 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_even
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/bottom_bar_bloc/bottom_bar_bloc.dart';
 
+import 'package:salud_ulv_app/src/core/data/source/local/preferences/onboarding_store.dart'; // ONBOARDING
+import 'package:salud_ulv_app/src/core/usecase/onboarding/onboarding_usecase.dart'; // ONBOARDING
+import 'package:salud_ulv_app/src/features/presentation/screens/onboarding/onboarding_overlay.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/features/presentation/screens/admin/anthropometrics/main_screen.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/groups/member_group_main_page.dart'; // UC-401
 import 'package:salud_ulv_app/src/features/presentation/screens/users/exercise tracking/exercise_tracking_page.dart';
@@ -145,12 +148,25 @@ class MainWrapper extends StatelessWidget {
         takeNoticeUsecase: createTakeAnthroSharedNoticeUseCase(),
         sync: syncAnthroNow,
         syncFinished: anthroSyncFinished,
-        child: _MainWrapper(
-          fullNavigationSpace: fullNavigationSpace,
-          initialIndex: initialIndex,
-          transparentNavigation: transparentNavigation,
-          floatingNavigation: floatingNavigation,
-          fadeContentEdge: fadeContentEdge,
+        // CAMBIO (onboarding): la bienvenida va encima de las pantallas y de la
+        // barra, solo para el rol Miembro y justo después de registrarse.
+        child: BlocBuilder<CheckRoleBLoc, AuthState>(
+          builder: (context, state) => OnboardingOverlay(
+            useCase: OnboardingUseCase(
+              const OnboardingStore(),
+              CurrentUserSession(),
+              UserLocalRepo(),
+            ),
+            enabled:
+                state is CheckAuthenticated && state.role == UserRole.member,
+            child: _MainWrapper(
+              fullNavigationSpace: fullNavigationSpace,
+              initialIndex: initialIndex,
+              transparentNavigation: transparentNavigation,
+              floatingNavigation: floatingNavigation,
+              fadeContentEdge: fadeContentEdge,
+            ),
+          ),
         ),
       ),
     );

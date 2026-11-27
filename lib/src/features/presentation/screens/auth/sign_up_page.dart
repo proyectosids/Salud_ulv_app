@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/preferences/onboarding_store.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/member_repo.dart';
 import 'package:salud_ulv_app/src/core/models/user.dart';
 import 'package:salud_ulv_app/src/core/usecase/auth/check_credentials_eval_usecase.dart';
@@ -46,6 +47,8 @@ class SignUpPage extends StatelessWidget {
               CheckConnection(),
               TokenStorage(),
               TokenHandler(),
+              // ONBOARDING: al crear la cuenta deja pendiente la bienvenida.
+              onboarding: const OnboardingStore(),
             ),
           ),
         ),

@@ -1,4 +1,13 @@
+// CAMBIOS (UC-502): "Personales" abre un formulario con sexo y fecha de
+// nacimiento que se guarda en el servidor (antes solo el sexo, solo local, con
+// SetGenderBloc); el perfil muestra la fecha de nacimiento.
 import 'package:flutter/material.dart';
+import 'package:salud_ulv_app/src/core/data/source/network/personal_info_controller.dart';
+import 'package:salud_ulv_app/src/core/usecase/profile/personal_info_usecases.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/personal_info_bloc/personal_info_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/personal_info_bloc/personal_info_event.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/personal_info_bloc/personal_info_state.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/personal_info_form.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:salud_ulv_app/src/core/data/source/network/auth_controller.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/token.dart';
@@ -14,7 +23,6 @@ import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.da
 import 'package:salud_ulv_app/src/core/data/source/token/token_storage.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/member_repo.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/user_repo.dart';
-import 'package:salud_ulv_app/src/core/usecase/profile/set_gender.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
@@ -91,12 +99,18 @@ class ProfileMainPage extends StatelessWidget {
         ),
 
         BlocProvider(
-          create: (context) => SetGenderBloc(
-            setGenderUseCase: SetGenderUseCase(
+          create: (context) => PersonalInfoBloc(
+            loadUseCase: LoadPersonalInfoUseCase(
               MemberLocalRepo(),
+              PersonalInfoController(),
               CurrentUserSession(),
             ),
-          ),
+            saveUseCase: SavePersonalInfoUseCase(
+              MemberLocalRepo(),
+              PersonalInfoController(),
+              CurrentUserSession(),
+            ),
+          )..add(LoadPersonalInfoEvent()),
         ),
 
         // UC-202 · Fase 2: modo de registro de las caminatas (Ejercicios).
@@ -127,7 +141,6 @@ class _ProfileMainPage extends StatefulWidget {
 
 class _ProfileMainPageState extends State<_ProfileMainPage> {
   late String? email;
-  String? _selectedGender;
 
   @override
   void initState() {
@@ -206,18 +219,22 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
               },
             ),
 
-            BlocListener<SetGenderBloc, ProfileState>(
-              listener: ((context, state) {
-                if (state is ProfileDataSet) {
+            BlocListener<PersonalInfoBloc, PersonalInfoState>(
+              listener: (context, state) {
+                if (state is PersonalInfoSaved) {
                   CustomSnackBar.showSuccess(
                     context,
-                    "Datos guardado exitosamente",
+                    "Datos guardados exitosamente",
                   );
                 }
-                if (state is ProfileError) {
+                if (state is PersonalInfoSaveFailed) {
                   CustomSnackBar.showError(context, state.message);
                 }
-              }),
+                // Vuelve a leer el perfil con los datos recién guardados.
+                if (state is PersonalInfoReady || state is PersonalInfoSaved) {
+                  context.read<GetProfileInfoBloc>().add(GetProfileEvent());
+                }
+              },
             ),
 
             // BlocListener<CanChangeRoleBloc, ProfileState>(
@@ -248,6 +265,8 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
 
                     // const SizedBox(height: 20),
                     BlocBuilder<GetProfileInfoBloc, ProfileState>(
+                      // Al releer el perfil no se borra la tarjeta.
+                      buildWhen: (_, state) => state is! ProfileLoading,
                       builder: (context, state) {
                         // final spacing = context.spacing;
 
@@ -326,6 +345,15 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                                     ],
                                   ),
                                   SizedBox(height: context.spacing.sm),
+
+                                  if (member.dateOfBirth != null) ...[
+                                    CustomTextWidget(
+                                      label: formatDate(member.dateOfBirth!),
+                                      fontSize: context.fontsSize.caption,
+                                      labelPrefix: 'Fecha de nacimiento: ',
+                                    ),
+                                    SizedBox(height: context.spacing.sm),
+                                  ],
 
                                   CustomTextWidget(
                                     label: formatDate(member.createdAt!),
@@ -407,75 +435,8 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
                           IconTextTile(
                             icon: Icons.person,
                             label: "Personales",
-                            onTap: () => CustomDialog.show(
-                              context,
-                              title: 'Datos personales',
-                              showCloseButton: true,
-                              // showOkButton: true,
-                              child: Column(
-                                children: [
-                                  IconTextTile(
-                                    icon: Icons.person_3,
-                                    label: "Sexo",
-                                    onTap: () => CustomDialog.show(
-                                      context,
-                                      okLabel: 'Guardar',
-                                      onOkPressed: () => {
-                                        context.read<SetGenderBloc>().add(
-                                          SetGenderEvent(_selectedGender!),
-                                        ),
-                                        context.read<GetProfileInfoBloc>().add(
-                                          GetProfileEvent(),
-                                        ),
-                                      },
-                                      title: 'Elige tu sexo',
-                                      showActions: true,
-                                      child: StatefulBuilder(
-                                        builder: (context, setDialogState) {
-                                          return Row(
-                                            children: [
-                                              Expanded(
-                                                child: CustomSelectableCard(
-                                                  value: 'male',
-                                                  groupValue: _selectedGender,
-                                                  onChanged: (value) {
-                                                    setState(
-                                                      () => _selectedGender =
-                                                          value,
-                                                    ); // updates page state
-                                                    setDialogState(
-                                                      () {},
-                                                    ); // tells the dialog to rebuild too
-                                                  },
-                                                  title: 'Masculino',
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                width: context.spacing.sm,
-                                              ),
-                                              Expanded(
-                                                child: CustomSelectableCard(
-                                                  value: 'female',
-                                                  groupValue: _selectedGender,
-                                                  onChanged: (value) {
-                                                    setState(
-                                                      () => _selectedGender =
-                                                          value,
-                                                    );
-                                                    setDialogState(() {});
-                                                  },
-                                                  title: 'Femenino',
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            // UC-502: sexo y fecha de nacimiento.
+                            onTap: () => showPersonalInfoDialog(context),
                           ),
                           SizedBox(height: context.spacing.lg),
 

@@ -7,9 +7,17 @@ import 'package:salud_ulv_app/src/core/data/source/local/sqflite/db_config.dart'
 import 'package:sqflite/sqflite.dart';
 import 'package:salud_ulv_app/src/core/models/user.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/user_repo.dart';
+import 'package:salud_ulv_app/src/core/repositories/repos/personal_info_repo.dart';
+import 'package:salud_ulv_app/src/core/models/personal_info.dart';
+import 'package:salud_ulv_app/src/core/data/source/network/personal_info_controller.dart'
+    show isoDay;
 import 'package:salud_ulv_app/src/core/data/DTOs/user_dto.dart';
 
-class MemberLocalRepo implements IUsersLocalRepo, IMemberLocalRepo {
+// CAMBIOS (UC-502): implementa IPersonalInfoLocalRepo (género y fecha de
+// nacimiento) y getUser devuelve la fecha y edad guardadas (antes la fecha de
+// hoy y 0).
+class MemberLocalRepo
+    implements IUsersLocalRepo, IMemberLocalRepo, IPersonalInfoLocalRepo {
   Future<Database> get _db async => await AppDatabase.database;
   final CurrentUserSession currentUserSession = CurrentUserSession();
 
@@ -66,13 +74,11 @@ class MemberLocalRepo implements IUsersLocalRepo, IMemberLocalRepo {
         lastname: userResult.lastname,
         email: userResult.email,
         currentRole: userResult.currentRole,
-        // dateOfBirth: memberResult.dateOfBirth,
         gender: memberResult.gender,
-        // gender: 'helo',
-        // age: memberResult.age
-        dateOfBirth: DateTime.now(),
-        // gender: 'female',
-        age: 0,
+        dateOfBirth: memberResult.dateOfBirth,
+        age: memberResult.dateOfBirth == null
+            ? null
+            : ageOn(memberResult.dateOfBirth!, DateTime.now()),
         createdAt: userResult.createdAt
       ).toMemberDomain();
 
@@ -195,6 +201,45 @@ class MemberLocalRepo implements IUsersLocalRepo, IMemberLocalRepo {
     } catch (e) {
       debugPrint(e.toString());
       throw Exception("Couldn't get gender");
+    }
+  }
+
+  @override
+  Future<PersonalInfo> getPersonalInfo(String userUUID) async {
+    final db = await _db;
+    final result = await db.query(
+      _tableName,
+      columns: ['gender', 'dateOfBirth'],
+      where: 'userUUID = ?',
+      whereArgs: [userUUID],
+    );
+    if (result.isEmpty) return const PersonalInfo();
+
+    final dateOfBirth = result.first['dateOfBirth'] as String?;
+    return PersonalInfo(
+      gender: result.first['gender'] as String?,
+      dateOfBirth: dateOfBirth == null ? null : DateTime.tryParse(dateOfBirth),
+    );
+  }
+
+  @override
+  Future<void> savePersonalInfo(String userUUID, PersonalInfo info) async {
+    final db = await _db;
+    final date = info.dateOfBirth;
+    final values = <String, Object?>{
+      'gender': info.gender,
+      'dateOfBirth': date == null ? null : isoDay(date),
+      'age': date == null ? null : ageOn(date, DateTime.now()),
+    };
+
+    final updated = await db.update(
+      _tableName,
+      values,
+      where: 'userUUID = ?',
+      whereArgs: [userUUID],
+    );
+    if (updated == 0) {
+      await db.insert(_tableName, {'userUUID': userUUID, ...values});
     }
   }
 

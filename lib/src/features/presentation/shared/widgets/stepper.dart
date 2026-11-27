@@ -3,8 +3,22 @@ import 'package:flutter/material.dart';
 
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/glass_surface.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
+// CAMBIOS (onboarding): opciones nuevas, todas apagadas por defecto para que
+// las pantallas que ya usan el stepper se vean igual.
+//  - [CustomStepper.glass] / [CustomStepper.glassOpacity]: envuelve el stepper
+//    en el fondo de cristal del proyecto (GlassSurface).
+//  - [CustomStepper.showStepHeader]: con false deja solo las barras (o números),
+//    sin "PASO X DE N", porcentaje, título ni descripción.
+//  - [CustomStepper.dismissLabel] / [CustomStepper.onDismiss]: botón de texto
+//    debajo de los botones de navegación (p. ej. "Omitir").
+//  - [CustomStepIndicator.showHeader]: lo usa [CustomStepper.showStepHeader].
+//
+// CAMBIO (contraste): el texto y el indicador de carga del botón principal usan
+// el color del tema que más contrasta con el botón. Antes siempre textAlt, que
+// en tema oscuro es casi negro y no se leía sobre el azul.
 enum StepperOrientation { horizontal, vertical }
 
 class CustomStepper extends StatelessWidget {
@@ -29,6 +43,13 @@ class CustomStepper extends StatelessWidget {
     this.title,
     this.description = const [],
     this.expand = false,
+
+    // ONBOARDING
+    this.glass = false,
+    this.glassOpacity = kGlassOpacity,
+    this.showStepHeader = true,
+    this.dismissLabel,
+    this.onDismiss,
   });
 
   final int currentStep;
@@ -52,6 +73,19 @@ class CustomStepper extends StatelessWidget {
   final List<Widget> description;
   final bool expand;
 
+  /// true: fondo de cristal alrededor de todo el stepper.
+  final bool glass;
+
+  /// Opacidad del cristal (solo con [glass]).
+  final double glassOpacity;
+
+  /// false: sin "PASO X DE N", porcentaje, título ni descripción del paso.
+  final bool showStepHeader;
+
+  /// Texto del botón inferior. Solo aparece si también hay [onDismiss].
+  final String? dismissLabel;
+  final VoidCallback? onDismiss;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -67,8 +101,13 @@ class CustomStepper extends StatelessWidget {
 
     final primaryColor = mainColor ?? colors.tertiary;
     final buttonTextColor = btnTextColor ?? colors.textSecondary;
+    // CAMBIO (contraste): color de lo que va DENTRO del botón principal.
+    final onButtonColor = _mostReadableOn(primaryColor, [
+      colors.textAlt,
+      colors.textPrimary,
+    ]);
 
-    return Column(
+    final body = Column(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -97,6 +136,7 @@ class CustomStepper extends StatelessWidget {
           showStepNumbers: showStepNumbers,
           orientation: orientation,
           showProgressPercentage: showProgressPercentage,
+          showHeader: showStepHeader, // ONBOARDING
         ),
 
         SizedBox(height: spacing.lg),
@@ -169,7 +209,7 @@ class CustomStepper extends StatelessWidget {
                             width: 19,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: colors.onSecondary,
+                              color: onButtonColor,
                             ),
                           )
                         : Text(
@@ -179,7 +219,7 @@ class CustomStepper extends StatelessWidget {
                             style: TextStyle(
                               fontSize: context.fontsSize.caption,
                               fontWeight: FontWeight.w700,
-                              color: colors.textAlt,
+                              color: onButtonColor,
                             ),
                           ),
                   ),
@@ -188,8 +228,43 @@ class CustomStepper extends StatelessWidget {
             ),
           ],
         ),
+
+        // ONBOARDING: botón para cerrar sin terminar los pasos.
+        if (dismissLabel != null && onDismiss != null) ...[
+          SizedBox(height: spacing.xs),
+          TextButton(
+            onPressed: isLoading ? null : onDismiss,
+            style: TextButton.styleFrom(foregroundColor: buttonTextColor),
+            child: Text(
+              dismissLabel!,
+              style: TextStyle(
+                fontSize: fontSize.caption,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ],
     );
+
+    // ONBOARDING: fondo de cristal opcional.
+    if (!glass) return body;
+    return GlassSurface(
+      padding: EdgeInsets.all(spacing.lg),
+      opacity: glassOpacity,
+      child: body,
+    );
+  }
+
+  /// De [options], el color con mayor contraste sobre [background] (WCAG).
+  static Color _mostReadableOn(Color background, List<Color> options) {
+    double contrast(Color color) {
+      final a = color.computeLuminance() + 0.05;
+      final b = background.computeLuminance() + 0.05;
+      return a > b ? a / b : b / a;
+    }
+
+    return options.reduce((x, y) => contrast(y) > contrast(x) ? y : x);
   }
 
   Widget _buildAnimatedContent(int activeStep) {
@@ -232,6 +307,7 @@ class CustomStepIndicator extends StatelessWidget {
     this.showStepNumbers = true,
     this.orientation = StepperOrientation.horizontal,
     this.showProgressPercentage = true,
+    this.showHeader = true, // ONBOARDING
   });
 
   final int currentStep;
@@ -242,6 +318,9 @@ class CustomStepIndicator extends StatelessWidget {
   final bool showStepNumbers;
   final StepperOrientation orientation;
   final bool showProgressPercentage;
+
+  /// Solo en horizontal: con false se dibujan únicamente las barras o números.
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -378,64 +457,67 @@ class CustomStepIndicator extends StatelessWidget {
             }),
           ),
 
-        SizedBox(height: spacing.md),
+        // ONBOARDING: el encabezado se puede ocultar.
+        if (showHeader) ...[
+          SizedBox(height: spacing.md),
 
-        Row(
-          children: [
-            Text(
-              'PASO ${activeStep + 1} DE $totalSteps',
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: context.fontsSize.details,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const Spacer(),
-            if (showProgressPercentage)
-              Text(
-                '${(((activeStep + 1) / totalSteps) * 100).round()}%',
-                style: TextStyle(
-                  color: primaryColor,
-                  fontSize: context.fontsSize.details,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-          ],
-        ),
-
-        SizedBox(height: spacing.sm),
-
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: Column(
-            key: ValueKey(activeStep),
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
             children: [
               Text(
-                stepTitles[activeStep],
+                'PASO ${activeStep + 1} DE $totalSteps',
                 style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: titleSize ?? 22,
-                  fontWeight: FontWeight.w800,
-                  height: 1.2,
+                  color: colors.textSecondary,
+                  fontSize: context.fontsSize.details,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
                 ),
               ),
-              if (activeStep < stepDescriptions.length &&
-                  stepDescriptions[activeStep].isNotEmpty) ...[
-                SizedBox(height: spacing.xs),
+              const Spacer(),
+              if (showProgressPercentage)
                 Text(
-                  stepDescriptions[activeStep],
+                  '${(((activeStep + 1) / totalSteps) * 100).round()}%',
                   style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: context.fontsSize.caption,
-                    height: 1.5,
+                    color: primaryColor,
+                    fontSize: context.fontsSize.details,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ],
             ],
           ),
-        ),
+
+          SizedBox(height: spacing.sm),
+
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: Column(
+              key: ValueKey(activeStep),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  stepTitles[activeStep],
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: titleSize ?? 22,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                if (activeStep < stepDescriptions.length &&
+                    stepDescriptions[activeStep].isNotEmpty) ...[
+                  SizedBox(height: spacing.xs),
+                  Text(
+                    stepDescriptions[activeStep],
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: context.fontsSize.caption,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

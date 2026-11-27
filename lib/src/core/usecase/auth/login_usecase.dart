@@ -10,6 +10,7 @@ import 'package:salud_ulv_app/src/core/repositories/services/check_connection_re
 import 'package:salud_ulv_app/src/core/repositories/services/token_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/token_storage_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/auth_usecase.dart';
+import 'package:salud_ulv_app/src/core/repositories/use-cases/profile_usecase.dart';
 
 /// Lo que la app necesita saber de la sesión, leído del token que entrega la API.
 ///
@@ -86,14 +87,19 @@ class LoginUsecase implements ILoginUseCase {
   final IUserLocalRepo userRepo;
   final IMemberLocalRepo memberLocalRepo;
 
+  /// UC-502: el login reemplaza la fila local del miembro; con esto se
+  /// recuperan del servidor sus datos personales.
+  final ILoadPersonalInfoUseCase? personalInfo;
+
   const LoginUsecase(
     this.authRepo,
     this.tokenRepo,
     this.tokenStorageRepo,
     this.checkConnectionRepo,
     this.userRepo,
-    this.memberLocalRepo,
-  );
+    this.memberLocalRepo, {
+    this.personalInfo,
+  });
 
   @override
   Future<void> execute(String input, String password) async {
@@ -134,5 +140,13 @@ class LoginUsecase implements ILoginUseCase {
     // sesión a medias (token guardado sin usuario local).
     debugPrint('saving token');
     await tokenStorageRepo.saveUserToken(token);
+
+    // UC-502: si falla o tarda, el inicio de sesión sigue; el perfil lo
+    // vuelve a intentar.
+    try {
+      await personalInfo?.execute().timeout(const Duration(seconds: 5));
+    } catch (error) {
+      debugPrint('Personal info not loaded at login: $error');
+    }
   }
 }

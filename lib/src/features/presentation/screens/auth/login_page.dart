@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:salud_ulv_app/src/core/data/source/network/personal_info_controller.dart';
+import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
+import 'package:salud_ulv_app/src/core/usecase/profile/personal_info_usecases.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:salud_ulv_app/src/core/usecase/auth/login_usecase.dart';
@@ -37,6 +40,12 @@ class SignInPage extends StatelessWidget {
           CheckConnection(),
           UserLocalRepo(),
           MemberLocalRepo(),
+          // UC-502: recupera los datos personales al entrar.
+          personalInfo: LoadPersonalInfoUseCase(
+            MemberLocalRepo(),
+            PersonalInfoController(),
+            CurrentUserSession(),
+          ),
         ),
       ),
       child: const _SignInPage(),
