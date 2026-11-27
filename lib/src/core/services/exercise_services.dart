@@ -143,15 +143,88 @@ import 'package:rxdart/rxdart.dart';
 // }
 
 // Calculate calories
+// CAMBIO (calorías): faltaba multiplicar por 3.5 (kcal por minuto =
+// MET × 3.5 × kg / 200); salían 3.5 veces menores. Reemplaza también a
+// calculateCaloriesBurned, que repetía la misma fórmula.
 double calculateCalories({
   required Duration elapsed,
   required double weightKg,
   required double met,
 }) {
-  // Needs the divition
-  final minutes = elapsed.inSeconds / 60.0;
-  return (minutes * met * weightKg) / 200;
+  final minutes = elapsed.inMilliseconds / 60000;
+  return minutes * met * 3.5 * weightKg / 200;
 }
+
+// CAMBIO (calorías por velocidad): caminata y running usan las ecuaciones del
+// ACSM en terreno plano, VO2 (ml/kg/min) = k × metros por minuto + 3.5. Sumadas
+// en el tiempo solo dependen de la distancia y la duración.
+const double walkingOxygenPerMeterMinute = 0.1;
+const double runningOxygenPerMeterMinute = 0.2;
+
+double calculateCaloriesBySpeed({
+  required double distanceMeters,
+  required Duration elapsed,
+  required double weightKg,
+  required double k,
+}) {
+  final minutes = elapsed.inMilliseconds / 60000;
+  final meters = distanceMeters.isFinite && distanceMeters > 0
+      ? distanceMeters
+      : 0.0;
+  return (k * meters + 3.5 * minutes) * weightKg / 200;
+}
+
+// CAMBIO (calorías por velocidad): MET de ciclismo (Compendium of Physical
+// Activities 2024). Menos de 3 km/h se toma como estar detenido.
+double cyclingMet(double speedKmh) {
+  if (!speedKmh.isFinite || speedKmh < 3) return 1.3;
+  return switch (speedKmh) {
+    < 16.1 => 4.0,
+    < 19.3 => 6.8,
+    < 22.5 => 8.0,
+    < 25.7 => 10.0,
+    < 32.2 => 12.0,
+    _ => 16.8,
+  };
+}
+
+/// Calorías de ciclismo sumadas tramo por tramo: cada tramo usa el MET de su
+/// propia velocidad, así el total nunca baja al cambiar de velocidad.
+class CyclingCalories {
+  double _total = 0;
+  Duration _counted = Duration.zero;
+
+  double get total => _total;
+
+  void add({
+    required Duration elapsed,
+    required double speedKmh,
+    required double weightKg,
+  }) {
+    final segment = elapsed - _counted;
+    if (segment <= Duration.zero) return;
+    _total += calculateCalories(
+      elapsed: segment,
+      weightKg: weightKg,
+      met: cyclingMet(speedKmh),
+    );
+    _counted = elapsed;
+  }
+
+  void reset() {
+    _total = 0;
+    _counted = Duration.zero;
+  }
+}
+
+// CAMBIO (peso): las calorías usan el peso del último registro antropométrico;
+// 70 kg solo si no hay uno válido.
+const double defaultWeightKg = 70;
+
+double weightForCalories(double? weightKg) =>
+    weightKg != null && weightKg.isFinite && weightKg > 0
+    ? weightKg
+    : defaultWeightKg;
 
 double calculateSpeed() {
   return 0.0;
@@ -168,15 +241,6 @@ double avgCalculator(List<num> values) {
   }
 
   return (sum / values.length);
-}
-
-double calculateCaloriesBurned(Duration time, double met, double bodyWeight) {
-  // Time needs to be in minutes for the standard MET formula
-  final double minutes = time.inSeconds / 60.0;
-
-  final double calories = (minutes * met * bodyWeight) / 200;
-
-  return calories;
 }
 
 double maxValue(Iterable<double> values, {double fallback = 0}) {
@@ -211,16 +275,8 @@ double? averageCadence({
   return calculateStepsPerMinute(steps, elapsed);
 }
 
-double valueByTime(List<num> values, int timeInSeconds) {
-  if (values.isEmpty) return 0.0;
-
-  final total = values.fold<num>(0, (a, b) => a + b);
-  final minutes = values.length / timeInSeconds;
-
-  if (minutes == 0) return 0;
-
-  return total / minutes;
-}
+// CAMBIO (avgSteps): se quitó valueByTime, que daba el doble de los pasos por
+// minuto. avgSteps ahora usa calculateStepsPerMinute.
 
 double totalElevationGain(List<num> elevationDeltas) {
   if (elevationDeltas.isEmpty) return 0.0;
@@ -240,14 +296,17 @@ double calculateCadence(int movementDelta, Duration duration) {
   return movementDelta / duration.inSeconds;
 }
 
+// CAMBIO (ritmo): el mínimo era 2 min/km y dejaba en 0 el ciclismo a más de
+// 30 km/h; ahora admite hasta 80 km/h (0.75 min/km). También es el ritmo
+// promedio de la actividad: tiempo total / distancia total.
 double calculatePace(Duration duration, double distanceMeters) {
-  if (duration.inSeconds <= 0 || distanceMeters <= 0) return 0;
+  if (duration.inMilliseconds <= 0 || distanceMeters <= 0) return 0;
 
-  final minutes = duration.inSeconds / 60;
+  final minutes = duration.inMilliseconds / 60000;
   final km = distanceMeters / 1000;
   final pace = minutes / km;
 
-  if (pace > 30 || pace < 2) return 0;
+  if (pace > 30 || pace < 0.75) return 0;
 
   return pace;
 }
@@ -258,43 +317,59 @@ Stream<T> streamSpeedReductor<T>(Stream<T> stream, int pMilliseconds) {
 }
 
 // General timer for exercises
+// CAMBIO (cronómetro): el tiempo sale del reloj (suma de los tramos sin pausa) y
+// no de contar avisos del temporizador, que se atrasan si el sistema suspende la
+// app. El temporizador solo refresca la pantalla.
 class ExerciseTimer {
-  Duration _elapsed = Duration.zero;
+  ExerciseTimer({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  Duration _accumulated = Duration.zero;
+  DateTime? _runningSince;
   Timer? _timer;
-  bool _isPaused = true;
 
   final _controller = StreamController<Duration>.broadcast();
   Stream<Duration> get stream => _controller.stream;
 
-  Duration get elapsed => _elapsed;
-  bool get isPaused => _isPaused;
+  /// En segundos completos, con 50 ms de margen para que un aviso que llegue una
+  /// pizca antes no se quede en el segundo anterior.
+  Duration get elapsed =>
+      Duration(seconds: (_exact.inMilliseconds + 50) ~/ 1000);
+  bool get isPaused => _runningSince == null;
+
+  Duration get _exact {
+    final since = _runningSince;
+    if (since == null) return _accumulated;
+    final running = _clock().difference(since);
+    // Un ajuste del reloj hacia atrás no resta tiempo.
+    return running.isNegative ? _accumulated : _accumulated + running;
+  }
 
   void start() {
-    _elapsed = Duration.zero;
-    _isPaused = false;
+    _accumulated = Duration.zero;
+    _runningSince = _clock();
     _run();
   }
 
   void pause() {
-    _isPaused = true;
     _timer?.cancel();
+    if (_runningSince == null) return;
+    _accumulated = _exact;
+    _runningSince = null;
   }
 
   void resume() {
-    if (!_isPaused) return;
-    _isPaused = false;
+    if (_runningSince != null) return;
+    _runningSince = _clock();
     _run();
   }
 
-  void stop() {
-    _isPaused = true;
-    _timer?.cancel();
-  }
+  void stop() => pause();
 
   void reset() {
     _timer?.cancel();
-    _elapsed = Duration.zero;
-    _isPaused = true;
+    _accumulated = Duration.zero;
+    _runningSince = null;
   }
 
   void dispose() {
@@ -305,8 +380,7 @@ class ExerciseTimer {
   void _run() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _elapsed += const Duration(seconds: 1);
-      _controller.add(_elapsed);
+      _controller.add(elapsed);
     });
   }
 }

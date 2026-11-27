@@ -433,14 +433,18 @@ class _AerobicRecordsViewState<T extends IAerobics>
         times: times,
       ),
       if (widget.showCadence)
+        // CAMBIO (cadencia): la gráfica va en pasos/min como el resumen. Las
+        // muestras guardan pasos por segundo.
         ActivityChartMetric(
           label: 'Cadencia',
-          unit: 'pasos/s',
+          unit: 'pasos/min',
           icon: Icons.bolt,
-          decimals: 2,
+          decimals: 0,
           summaryValue:
               '${(activity.avgCadence ?? 0).toStringAsFixed(0)} pasos/min',
-          values: data.map((s) => s.cadence).toList(),
+          values: data
+              .map((s) => s.cadence == null ? null : s.cadence! * 60)
+              .toList(),
           times: times,
         ),
     ];

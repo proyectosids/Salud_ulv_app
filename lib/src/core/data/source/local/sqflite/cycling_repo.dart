@@ -145,8 +145,6 @@ class CyclingRepo implements IExerciseLocalRepo {
     try {
       final db = await _db;
 
-      await db.delete(_tableName, where: 'distance == ?', whereArgs: [0]);
-
       // final result1 = await db.query(
       //   _tableName,
       //   where: 'userUUID = ?',
@@ -157,9 +155,12 @@ class CyclingRepo implements IExerciseLocalRepo {
       // debugPrint(userUUID);
       // debugPrint(result1.toString());
 
+      // CAMBIO (historial): solo actividades guardadas (la fila se crea al
+      // iniciar con duración 0). Antes se borraban aquí las filas con distancia
+      // 0, incluida la de una actividad en curso.
       final data = await db.query(
         _tableName,
-        where: 'userUUID = ?',
+        where: 'userUUID = ? AND duration_ms > 0',
         whereArgs: [userUUID],
         orderBy: 'registeredAt ASC',
       );

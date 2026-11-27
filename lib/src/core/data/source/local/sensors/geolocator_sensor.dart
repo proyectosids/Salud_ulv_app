@@ -8,6 +8,9 @@ import 'package:salud_ulv_app/src/core/services/motion_tracking/location_track_f
 class GeolocatorSensor implements IGeolocator {
   StreamSubscription<Position>? _subscription;
   LocationTrackFilter? _filter;
+  // CAMBIO (pausa): en pausa las posiciones se descartan. Pausar la suscripción
+  // las acumulaba y al reanudar se sumaba lo recorrido en pausa.
+  bool _paused = false;
 
   double _latitude = 0;
   double _longitude = 0;
@@ -100,6 +103,7 @@ class GeolocatorSensor implements IGeolocator {
     double maxExpectedSpeed = 15,
   }) async {
     await _subscription?.cancel();
+    _paused = false;
     _filter = LocationTrackFilter(
       minimumDisplacement: minMovementDistance,
       maximumAccuracy: 25,
@@ -139,6 +143,7 @@ class GeolocatorSensor implements IGeolocator {
   }
 
   void _onPosition(Position position) {
+    if (_paused) return; // CAMBIO (pausa)
     final update = _filter?.update(
       LocationTrackPoint(
         latitude: position.latitude,
@@ -160,10 +165,16 @@ class GeolocatorSensor implements IGeolocator {
   }
 
   @override
-  void pause() => _subscription?.pause();
+  void pause() => _paused = true;
 
+  // CAMBIO (pausa): al reanudar empieza un tramo nuevo; lo recorrido en pausa no
+  // se suma como distancia.
   @override
-  void resume() => _subscription?.resume();
+  void resume() {
+    if (!_paused) return;
+    _paused = false;
+    _filter?.breakSegment();
+  }
 
   @override
   void stop() {
@@ -175,6 +186,7 @@ class GeolocatorSensor implements IGeolocator {
   void reset() {
     _filter?.reset();
     _filter = null;
+    _paused = false;
     _latitude = 0;
     _longitude = 0;
     _startLatitude = null;

@@ -3,6 +3,7 @@ import 'package:salud_ulv_app/src/core/models/exercises.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/excercise_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
+import 'package:salud_ulv_app/src/core/services/exercise_services.dart';
 
 // UC-204 · SUMATORIA POR PERIODO
 //
@@ -141,8 +142,33 @@ Map<String, MetricSummary> _summarize(
   Map<String, _Extractor> extractors,
 ) => {
   for (final entry in extractors.entries)
-    entry.key: _summarizeField(_valuesOf(data, entry.key, entry.value)),
+    entry.key: entry.key == 'Ritmo'
+        ? _summarizePace(data, entry.value)
+        : _summarizeField(_valuesOf(data, entry.key, entry.value)),
 };
+
+// CAMBIO (ritmo): el promedio del periodo es tiempo total / distancia total.
+// Antes era la media de los ritmos, y una salida de 1 minuto pesaba igual que
+// una de 1 hora. Mínimo y máximo siguen saliendo de cada actividad.
+MetricSummary _summarizePace(List<IPhysicalActivity> data, _Extractor extract) {
+  final summary = _summarizeField(_valuesOf(data, 'Ritmo', extract));
+
+  var time = Duration.zero;
+  var meters = 0.0;
+  for (final activity in data) {
+    if ((extract(activity) ?? 0) <= 0) continue; // sin dato
+    time += activity.duration ?? Duration.zero;
+    meters += (activity as IAerobics).distance ?? 0;
+  }
+
+  return (
+    sum: summary.sum,
+    average: calculatePace(time, meters),
+    min: summary.min,
+    max: summary.max,
+    count: summary.count,
+  );
+}
 
 MetricSummary _summarizeField(List<double> values) {
   if (values.isEmpty) {

@@ -6,6 +6,9 @@ class AccelerometerSensor implements IAccelerometer{
 
   StreamSubscription? _sub; 
   StreamController<List<double>>? _magniudeController;
+  // CAMBIO (pausa): en pausa las lecturas se descartan. Pausar la suscripción
+  // las acumulaba y las entregaba todas juntas al reanudar.
+  bool _paused = false;
 
 
   @override
@@ -16,8 +19,14 @@ class AccelerometerSensor implements IAccelerometer{
   @override
   Future<void> start() async{
     _magniudeController = StreamController<List<double>>.broadcast();
+    _paused = false;
 
-    _sub = userAccelerometerEventStream().listen((UserAccelerometerEvent event) {
+    // CAMBIO (pasos): 50 lecturas por segundo. Con el valor por defecto (5 por
+    // segundo) no se alcanzan a distinguir los pasos, sobre todo al correr.
+    _sub = userAccelerometerEventStream(
+      samplingPeriod: SensorInterval.gameInterval,
+    ).listen((UserAccelerometerEvent event) {
+      if (_paused) return;
       final raw = [
         event.x, 
         event.y, 
@@ -30,10 +39,10 @@ class AccelerometerSensor implements IAccelerometer{
 
 
   @override
-  void pause() => _sub?.pause();
+  void pause() => _paused = true;
 
   @override
-  void resume() => _sub?.resume();
+  void resume() => _paused = false;
 
 
   @override

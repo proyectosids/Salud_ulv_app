@@ -5,6 +5,7 @@ import 'package:salud_ulv_app/src/core/models/exercise_categories.dart';
 import 'package:salud_ulv_app/src/core/models/exercise_samples.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/excercise_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/exercise_sample_repo.dart';
+import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
 import 'package:salud_ulv_app/src/core/services/error_handlers.dart';
@@ -13,6 +14,8 @@ import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases
 import 'package:salud_ulv_app/src/core/services/step_counter.dart';
 import 'package:salud_ulv_app/src/core/services/motion_tracking/location_track_filter.dart';
 import 'package:salud_ulv_app/src/core/services/motion_tracking/step_fusion_tracker.dart';
+import 'package:salud_ulv_app/src/core/services/motion_tracking/activity_distance.dart';
+import 'package:salud_ulv_app/src/core/services/motion_tracking/recent_movement.dart';
 import 'package:uuid/uuid.dart';
 
 // UC-203: ahora también implementa IStepTrackable para exponer los pasos que
@@ -26,28 +29,37 @@ class RunningActivityUsecase
   final IExerciseLocalRepo exerciseLocalRepo;
   final IActivitySampleRepo aerobicSampleRepo;
   final ICurrentUserSession currentUserSession;
+  final IAnthropometricLocalRepo anthropometricRepo; // CAMBIO (peso)
 
   final IAccelerometer accelerometerSensor;
   final IGeolocator geolocatorSensor;
 
+  /// [clock] permite fijar la hora en las pruebas.
   RunningActivityUsecase(
     this.exerciseLocalRepo,
     this.aerobicSampleRepo,
     this.currentUserSession,
+    this.anthropometricRepo,
     this.accelerometerSensor,
-    this.geolocatorSensor,
-  );
+    this.geolocatorSensor, {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       _timer = ExerciseTimer(clock: clock);
 
   static const int _categoryID = ExerciseCategoryIds.running;
 
-  // MET aproximado para correr (~9.8 a ritmo moderado)
-  static const double _runningMet = 9.8;
-  static const double _weightKg = 70;
+  // CAMBIO (calorías por velocidad): ya no hay MET fijo (era 9.8), las calorías
+  // salen de la distancia y el tiempo. CAMBIO (peso): ya no es siempre 70 kg.
+  double _weightKg = defaultWeightKg;
 
   static const double _maximumRunningSpeed = 8.5;
   static const double _estimatedStrideMeters = 1.05;
 
-  final ExerciseTimer _timer = ExerciseTimer();
+  final DateTime Function() _clock;
+  final ExerciseTimer _timer;
+  // CAMBIO (distancia): acumulado que nunca baja (GPS o, sin señal, pasos).
+  final ActivityDistance _distance = ActivityDistance();
+  final RecentMovement _recent = RecentMovement();
 
   static int _instanceCount = 0;
   final int _instanceId = ++_instanceCount;
@@ -75,7 +87,6 @@ class RunningActivityUsecase
   bool _snapshotBusy = false;
   // Los pasos NO se guardan en Running, pero se necesitan para la cadencia.
   int _steps = 0;
-  double _fallbackDistance = 0;
 
   int _lastSnapshotSteps = 0;
   double _lastSnapshotDistance = 0.0;
@@ -92,20 +103,19 @@ class RunningActivityUsecase
   Duration? get elapsed => _timer.elapsed;
 
   @override
-  double? get distance => geolocatorSensor.distance > _fallbackDistance
-      ? geolocatorSensor.distance
-      : _fallbackDistance;
-
-  @override
-  double? get caloriesBurned {
-    final e = elapsed;
-    if (e == null) return 0;
-    return calculateCalories(
-      elapsed: e,
-      weightKg: _weightKg,
-      met: _runningMet.toDouble(),
-    );
+  double? get distance {
+    _distance.addGps(geolocatorSensor.distance);
+    return _distance.total;
   }
+
+  // CAMBIO (calorías por velocidad).
+  @override
+  double? get caloriesBurned => calculateCaloriesBySpeed(
+    distanceMeters: distance ?? 0,
+    elapsed: _timer.elapsed,
+    weightKg: _weightKg,
+    k: runningOxygenPerMeterMinute,
+  );
 
   /// UC-203: pasos contados en la actividad en curso.
   @override
@@ -153,13 +163,27 @@ class RunningActivityUsecase
     final userUUID = await currentUserSession.getCurrentUserUUID();
     if (userUUID == null) return;
 
+    // CAMBIO (peso): el del último registro antropométrico.
+    try {
+      final anthropometrics = await anthropometricRepo.getRecent(userUUID);
+      _weightKg = weightForCalories(anthropometrics?.weight);
+    } catch (error) {
+      // Sin antropométricos la actividad se registra igual.
+      _weightKg = defaultWeightKg;
+      debugPrint('Could not load weight for calories: $error');
+    }
+
     // 2. Estado limpio
     _activityID = const Uuid().v4().toUpperCase();
     _userUUID = userUUID;
+    // CAMBIO (fecha): la del inicio de ESTA actividad. Antes quedaba la hora en
+    // que se creó el rastreador (al abrir la app).
+    date = _clock().toUtc();
     debugPrint('RunningID: $activityID');
 
     _steps = 0;
-    _fallbackDistance = 0;
+    _distance.reset();
+    _recent.reset();
     _stepCounter.reset();
     _stepFusion.reset();
     _lastSnapshotSteps = 0;
@@ -179,10 +203,10 @@ class RunningActivityUsecase
     );
     await accelerometerSensor.start();
 
-    final accelStream = streamSpeedReductor(accelerometerSensor.magnitude, 50);
-
     // Se cuentan pasos solo para calcular cadencia (pasos/min).
-    _accelSub = accelStream.listen((raw) {
+    // CAMBIO (pasos): sin recortar las lecturas; el detector necesita las 50 por
+    // segundo que ahora entrega el sensor.
+    _accelSub = accelerometerSensor.magnitude.listen((raw) {
       final now = DateTime.now();
       final candidate = _stepCounter.update(raw!, timestamp: now);
       if (!candidate) return;
@@ -200,9 +224,8 @@ class RunningActivityUsecase
       if (result.confirmedSteps > 0) {
         _steps += result.confirmedSteps;
         if (!geolocatorSensor.hasReliableFix) {
-          final gpsDistance = geolocatorSensor.distance;
-          if (_fallbackDistance < gpsDistance) _fallbackDistance = gpsDistance;
-          _fallbackDistance += result.confirmedSteps * _estimatedStrideMeters;
+          _distance.addGps(geolocatorSensor.distance);
+          _distance.addEstimate(result.confirmedSteps * _estimatedStrideMeters);
         }
       }
     });
@@ -223,6 +246,7 @@ class RunningActivityUsecase
   @override
   void resume() {
     geolocatorSensor.resume();
+    _distance.closeSegment(); // CAMBIO (pausa)
     accelerometerSensor.resume();
     _accelSub?.resume();
     _timer.resume();
@@ -238,7 +262,8 @@ class RunningActivityUsecase
     geolocatorSensor.reset();
     _timer.reset();
     _steps = 0;
-    _fallbackDistance = 0;
+    _distance.reset();
+    _recent.reset();
     _stepCounter.reset();
     _stepFusion.reset();
     _lastSnapshotSteps = 0;
@@ -314,12 +339,6 @@ class RunningActivityUsecase
       );
     }
 
-    final paceList = sampleData
-        .map((sample) => sample.pace)
-        .whereType<double>()
-        .where((value) => value.isFinite)
-        .toList();
-
     final speedList = sampleData
         .map((sample) => sample.speed)
         .whereType<double>()
@@ -337,16 +356,14 @@ class RunningActivityUsecase
       activityID: activityID,
       duration: currentElapsed,
       distance: currentDistance,
-      caloriesBurned: calculateCaloriesBurned(
-        currentElapsed,
-        _runningMet,
-        _weightKg,
-      ),
+      caloriesBurned: caloriesBurned,
       elevationGain: elevationList.isEmpty
           ? 0
           : totalElevationGain(elevationList),
       avgCadence: calculateStepsPerMinute(_steps, currentElapsed),
-      avgPace: paceList.isEmpty ? 0 : avgCalculator(paceList),
+      // CAMBIO (ritmo): tiempo total / distancia total (antes la media de los
+      // ritmos de las muestras, incluidos los ceros).
+      avgPace: calculatePace(currentElapsed, currentDistance),
       speed: maxValue(speedList),
       avgSpeed: avgSpeed,
       registeredAt: date,
@@ -379,11 +396,7 @@ class RunningActivityUsecase
       final currentSteps = _steps;
       final currentElevation = geolocatorSensor.elevation;
 
-      final currentCalories = calculateCalories(
-        elapsed: currentElapsed,
-        weightKg: _weightKg,
-        met: _runningMet.toDouble(),
-      );
+      final currentCalories = caloriesBurned ?? 0;
 
       // Deltas respecto a los acumulados previos
       final stepsDelta = currentSteps - _lastSnapshotSteps;
@@ -393,8 +406,11 @@ class RunningActivityUsecase
 
       // Tasas del intervalo
       final cadence = calculateCadence(stepsDelta, interval);
+      // CAMBIO (ritmo): sobre los últimos 15 s; en 2 s el GPS avanza a saltos y
+      // daba ritmos falsos.
+      _recent.add(currentElapsed, currentDistance);
       final pace = geolocatorSensor.hasMovement
-          ? calculatePace(interval, distanceDelta)
+          ? calculatePace(_recent.duration, _recent.distanceMeters)
           : 0.0;
       final currentSpeed = geolocatorSensor.speed;
 

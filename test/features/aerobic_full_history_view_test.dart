@@ -124,8 +124,10 @@ void main() {
       expect(summary.recordCount, 2);
       expect(summary.metrics['Pasos']!.sum, 4000);
       expect(summary.previousMetrics['Pasos']!.sum, 2000);
-      // El ritmo 0 es "sin dato": no baja el promedio.
-      expect(summary.metrics['Ritmo']!.average, 12);
+      // El ritmo 0 es "sin dato": no entra en el promedio.
+      // CAMBIO (ritmo): el promedio es tiempo total / distancia total, no la
+      // media de los ritmos guardados (aquí 29 min entre 1.5 km).
+      expect(summary.metrics['Ritmo']!.average, closeTo(29 / 1.5, 0.001));
       expect(summary.buckets, hasLength(7));
       expect(summary.buckets[0].values['Pasos'], 3000);
       expect(summary.buckets[2].values['Pasos'], 1000);

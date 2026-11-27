@@ -155,9 +155,11 @@ class WalkRepo implements IExerciseLocalRepo {
       // debugPrint(userUUID);
       // debugPrint(result1.toString());
 
+      // CAMBIO (historial): solo actividades guardadas. La fila se crea al
+      // iniciar con duración 0, así que una caminata en curso salía en ceros.
       final data = await db.query(
         _tableName,
-        where: 'userUUID = ?',
+        where: 'userUUID = ? AND duration_ms > 0',
         whereArgs: [userUUID],
         orderBy: 'registeredAt ASC',
       );

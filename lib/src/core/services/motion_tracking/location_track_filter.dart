@@ -67,6 +67,12 @@ class LocationTrackFilter {
   double _speed = 0;
   double _elevationGain = 0;
 
+  // CAMBIO (desnivel): altitud suavizada y última altitud de referencia.
+  static const _altitudeSmoothing = 0.15;
+  static const _minimumAltitudeChange = 3.0;
+  double? _smoothedAltitude;
+  double? _altitudeReference;
+
   double get distance => _distance;
   double get speed => _speed;
   double get elevationGain => _elevationGain;
@@ -100,6 +106,7 @@ class LocationTrackFilter {
     if (anchor == null) {
       _anchor = point;
       _speed = 0;
+      _addAltitude(point.altitude);
       return const LocationTrackUpdate(
         accepted: true,
         distanceDelta: 0,
@@ -159,10 +166,7 @@ class LocationTrackFilter {
     _distance += delta;
     _stationaryFixes = 0;
     _speed = (_speed * 0.35) + (measuredSpeed * 0.65);
-    final altitudeDelta = point.altitude - anchor.altitude;
-    if (altitudeDelta > math.max(1.5, noiseRadius * 0.5)) {
-      _elevationGain += altitudeDelta;
-    }
+    _addAltitude(point.altitude);
     _anchor = point;
     _lastMovementAt = point.timestamp;
 
@@ -174,13 +178,40 @@ class LocationTrackFilter {
     );
   }
 
-  void reset() {
+  // CAMBIO (desnivel): se compara contra una altitud de referencia propia y no
+  // contra el punto anterior (entre dos puntos seguidos la subida casi nunca
+  // pasaba el umbral y el desnivel quedaba en 0). La altitud del GPS es muy
+  // ruidosa: primero se suaviza y solo cuentan cambios de 3 m o más.
+  void _addAltitude(double altitude) {
+    final previous = _smoothedAltitude ?? altitude;
+    final smoothed = previous + (altitude - previous) * _altitudeSmoothing;
+    _smoothedAltitude = smoothed;
+
+    final reference = _altitudeReference ??= smoothed;
+    final change = smoothed - reference;
+    if (change >= _minimumAltitudeChange) {
+      _elevationGain += change;
+      _altitudeReference = smoothed;
+    } else if (change <= -_minimumAltitudeChange) {
+      _altitudeReference = smoothed;
+    }
+  }
+
+  /// CAMBIO (pausa): la próxima lectura empieza un tramo nuevo, así lo
+  /// recorrido mientras la actividad estaba en pausa no se suma.
+  void breakSegment() {
     _anchor = null;
-    _lastReliableFixAt = null;
     _lastMovementAt = null;
     _stationaryFixes = 0;
-    _distance = 0;
     _speed = 0;
+    _smoothedAltitude = null;
+    _altitudeReference = null;
+  }
+
+  void reset() {
+    breakSegment();
+    _lastReliableFixAt = null;
+    _distance = 0;
     _elevationGain = 0;
   }
 

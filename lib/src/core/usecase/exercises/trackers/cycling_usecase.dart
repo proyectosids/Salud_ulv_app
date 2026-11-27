@@ -5,11 +5,13 @@ import 'package:salud_ulv_app/src/core/models/exercise_categories.dart';
 import 'package:salud_ulv_app/src/core/models/exercise_samples.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/excercise_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/exercise_sample_repo.dart';
+import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
 import 'package:salud_ulv_app/src/core/services/error_handlers.dart';
 import 'package:salud_ulv_app/src/core/services/exercise_services.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
+import 'package:salud_ulv_app/src/core/services/motion_tracking/recent_movement.dart';
 import 'package:uuid/uuid.dart';
 
 class CyclingActivityUsecase
@@ -17,23 +19,32 @@ class CyclingActivityUsecase
   final IExerciseLocalRepo exerciseLocalRepo;
   final IActivitySampleRepo aerobicSampleRepo;
   final ICurrentUserSession currentUserSession;
+  final IAnthropometricLocalRepo anthropometricRepo; // CAMBIO (peso)
 
   final IGeolocator geolocatorSensor;
 
+  /// [clock] permite fijar la hora en las pruebas.
   CyclingActivityUsecase(
     this.exerciseLocalRepo,
     this.aerobicSampleRepo,
     this.currentUserSession,
-    this.geolocatorSensor,
-  );
+    this.anthropometricRepo,
+    this.geolocatorSensor, {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       _timer = ExerciseTimer(clock: clock);
 
   static const int _categoryID = ExerciseCategoryIds.cycling;
 
-  // MET aproximado para ciclismo a ritmo moderado (~8.0)
-  static const double _cyclingMet = 8.0;
-  static const double _weightKg = 70;
+  // CAMBIO (calorías por velocidad): el MET ya no es fijo (era 8.0), sale de la
+  // velocidad de cada tramo. CAMBIO (peso): ya no es siempre 70 kg.
+  double _weightKg = defaultWeightKg;
+  final CyclingCalories _calories = CyclingCalories();
+  final RecentMovement _recent = RecentMovement();
+  StreamSubscription<Duration>? _timerSub;
 
-  final ExerciseTimer _timer = ExerciseTimer();
+  final DateTime Function() _clock;
+  final ExerciseTimer _timer;
 
   static int _instanceCount = 0;
   final int _instanceId = ++_instanceCount;
@@ -67,12 +78,9 @@ class CyclingActivityUsecase
   @override
   double? get distance => geolocatorSensor.distance;
 
+  // CAMBIO (calorías): acumuladas tramo por tramo (ver _accumulate).
   @override
-  double? get caloriesBurned {
-    final e = elapsed;
-    if (e == null) return 0;
-    return calculateCalories(elapsed: e, weightKg: _weightKg, met: _cyclingMet);
-  }
+  double? get caloriesBurned => _calories.total;
 
   /// Velocidad instantánea en m/s (GPS).
   @override
@@ -113,11 +121,26 @@ class CyclingActivityUsecase
     final userUUID = await currentUserSession.getCurrentUserUUID();
     if (userUUID == null) return;
 
+    // CAMBIO (peso): el del último registro antropométrico.
+    try {
+      final anthropometrics = await anthropometricRepo.getRecent(userUUID);
+      _weightKg = weightForCalories(anthropometrics?.weight);
+    } catch (error) {
+      // Sin antropométricos la actividad se registra igual.
+      _weightKg = defaultWeightKg;
+      debugPrint('Could not load weight for calories: $error');
+    }
+
     // 2. Estado limpio
     _activityID = const Uuid().v4().toUpperCase();
     _userUUID = userUUID;
+    // CAMBIO (fecha): la del inicio de ESTA actividad. Antes quedaba la hora en
+    // que se creó el rastreador (al abrir la app).
+    date = _clock().toUtc();
     debugPrint('CyclingID: $activityID');
 
+    _calories.reset();
+    _recent.reset();
     _lastSnapshotDistance = 0.0;
     _lastSnapshotElevation = 0.0;
     _lastSnapshotCaloriesBurned = 0.0;
@@ -128,14 +151,29 @@ class CyclingActivityUsecase
 
     await geolocatorSensor.start(3, 4, 1, maxExpectedSpeed: 22);
 
+    await _timerSub?.cancel();
+    _timerSub = _timer.stream.listen((_) => _accumulate());
     _timer.start();
     _startSnapshotTimer();
+  }
+
+  /// Suma las calorías del tramo transcurrido desde la última vez, con la
+  /// velocidad de los últimos segundos.
+  void _accumulate() {
+    final currentElapsed = _timer.elapsed;
+    _recent.add(currentElapsed, geolocatorSensor.distance);
+    _calories.add(
+      elapsed: currentElapsed,
+      speedKmh: _recent.speedKmh,
+      weightKg: _weightKg,
+    );
   }
 
   @override
   void pause() {
     geolocatorSensor.pause();
     _timer.pause();
+    _accumulate();
     _snapshotTimer?.cancel();
   }
 
@@ -153,7 +191,11 @@ class CyclingActivityUsecase
     _snapshotTimer = null;
 
     geolocatorSensor.reset();
+    _timerSub?.cancel();
+    _timerSub = null;
     _timer.reset();
+    _calories.reset();
+    _recent.reset();
     _lastSnapshotDistance = 0.0;
     _lastSnapshotElevation = 0.0;
     _lastSnapshotCaloriesBurned = 0.0;
@@ -168,6 +210,8 @@ class CyclingActivityUsecase
     _snapshotTimer = null;
     _timer.stop();
     geolocatorSensor.stop();
+    await _timerSub?.cancel();
+    _timerSub = null;
   }
 
   @override
@@ -224,12 +268,6 @@ class CyclingActivityUsecase
       );
     }
 
-    final paceList = sampleData
-        .map((sample) => sample.pace)
-        .whereType<double>()
-        .where((value) => value.isFinite)
-        .toList();
-
     final elevationList = sampleData
         .map((sample) => sample.elevation)
         .whereType<double>()
@@ -255,16 +293,14 @@ class CyclingActivityUsecase
       activityID: activityID,
       duration: currentElapsed,
       distance: currentDistance,
-      caloriesBurned: calculateCaloriesBurned(
-        currentElapsed,
-        _cyclingMet,
-        _weightKg,
-      ),
+      caloriesBurned: _calories.total,
       elevationGain: elevationGain,
       avgElevation: avgElevation,
       // Sin sensor de pedaleo (BLE) no hay forma de medir cadencia real.
       avgCadence: 0,
-      avgPace: paceList.isEmpty ? 0 : avgCalculator(paceList),
+      // CAMBIO (ritmo): tiempo total / distancia total (antes la media de los
+      // ritmos de las muestras, incluidos los ceros).
+      avgPace: calculatePace(currentElapsed, currentDistance),
       speed: maxValue(speedList),
       avgSpeed: avgSpeed,
       registeredAt: date,
@@ -296,20 +332,18 @@ class CyclingActivityUsecase
     try {
       final currentElevation = geolocatorSensor.elevation;
 
-      final currentCalories = calculateCalories(
-        elapsed: currentElapsed,
-        weightKg: _weightKg,
-        met: _cyclingMet,
-      );
+      _accumulate();
+      final currentCalories = _calories.total;
 
       // Deltas respecto a los acumulados previos
       final distanceDelta = currentDistance - _lastSnapshotDistance;
       final elevationDelta = currentElevation - _lastSnapshotElevation;
       final caloriesDelta = currentCalories - _lastSnapshotCaloriesBurned;
 
-      // Tasas del intervalo
+      // CAMBIO (ritmo): sobre los últimos 15 s; en pocos segundos el GPS avanza
+      // a saltos y daba ritmos falsos.
       final pace = geolocatorSensor.hasMovement
-          ? calculatePace(interval, distanceDelta)
+          ? calculatePace(_recent.duration, _recent.distanceMeters)
           : 0.0;
       final currentSpeed = geolocatorSensor.speed;
 

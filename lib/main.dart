@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/cycling_repo.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/running_repo.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/sqflite/anthro_repo.dart'; // CAMBIO (peso)
 import 'package:salud_ulv_app/src/core/usecase/auth/check_auth_usecase.dart';
 import 'package:salud_ulv_app/src/core/usecase/auth/refresh_session_usecase.dart'; // sesión de 21 días
 import 'package:salud_ulv_app/src/core/usecase/auth/close_guest_session_usecase.dart'; // INVITADO DESACTIVADO
@@ -181,6 +182,7 @@ void main() async {
                   RunningRepo(),
                   RunningSamplesRepo(),
                   CurrentUserSession(),
+                  AnthroLocalStorage(), // CAMBIO (peso para las calorías)
                   AccelerometerSensor(),
                   GeolocatorSensor(),
                 ),
@@ -188,6 +190,7 @@ void main() async {
                   CyclingRepo(),
                   CyclingSamplesRepo(),
                   CurrentUserSession(),
+                  AnthroLocalStorage(), // CAMBIO (peso para las calorías)
                   GeolocatorSensor(),
                 ),
               },
