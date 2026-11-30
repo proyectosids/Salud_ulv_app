@@ -6,6 +6,8 @@ import 'package:salud_ulv_app/src/core/models/user.dart';
 //  • Los integrantes pasan de User a GroupParticipant (con su actividad).
 //  • Nuevos: ActivityGroup (Running, Caminata, Ciclismo) y MyGroups (los dos
 //    grupos de la persona).
+// UC-402 / UC-403 (rediseño): periodo año (totales, esfuerzo y total por mes) y
+// la imagen que le toca a cada grupo.
 
 abstract class IGroup{
   int? groupID;
@@ -19,6 +21,8 @@ abstract class IGroup{
   List<String>? path;
   GroupProgress? progress;
   List<GroupParticipant>? members;
+  /// null: no le toca ninguna imagen.
+  GroupImageRef? image;
 
   IGroup({
     this.groupID,
@@ -30,7 +34,8 @@ abstract class IGroup{
     this.isJoinable,
     this.path,
     this.progress,
-    this.members
+    this.members,
+    this.image
   });
 }
 
@@ -55,6 +60,8 @@ class Group implements IGroup{
   GroupProgress? progress;
   @override
   List<GroupParticipant>? members;
+  @override
+  GroupImageRef? image;
 
   Group({
     this.groupID,
@@ -66,8 +73,33 @@ class Group implements IGroup{
     this.isJoinable,
     this.path,
     this.progress,
-    this.members
+    this.members,
+    this.image
   });
+}
+
+/// "ulv" = grupo del organigrama · "activity" = grupo de actividad.
+enum GroupImageKind { ulv, activity }
+
+/// UC-403: de qué grupo viene la imagen (puede ser un superior) y su versión.
+class GroupImageRef {
+  const GroupImageRef({required this.kind, required this.id, required this.version});
+
+  final GroupImageKind kind;
+  final int id;
+
+  /// Cambia cuando cambia la imagen.
+  final String version;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GroupImageRef &&
+      other.kind == kind &&
+      other.id == id &&
+      other.version == version;
+
+  @override
+  int get hashCode => Object.hash(kind, id, version);
 }
 
 /// Cifras de un periodo.
@@ -81,10 +113,11 @@ class MemberActivity {
 
 /// UC-402: lo de un integrante en un tipo de actividad; null sin registros.
 class PeriodTotals {
-  const PeriodTotals({this.week, this.month});
+  const PeriodTotals({this.week, this.month, this.year});
 
   final MemberActivity? week;
   final MemberActivity? month;
+  final MemberActivity? year;
 }
 
 /// Un compañero de grupo: solo nombre y sus totales.
@@ -142,14 +175,19 @@ class EffortSummary {
 }
 
 class PeriodEffort {
-  const PeriodEffort({this.week = const EffortSummary(), this.month = const EffortSummary()});
+  const PeriodEffort({
+    this.week = const EffortSummary(),
+    this.month = const EffortSummary(),
+    this.year = const EffortSummary(),
+  });
 
   final EffortSummary week;
   final EffortSummary month;
+  final EffortSummary year;
 }
 
-/// UC-402: semana y mes en curso, actividades que muestra el grupo y su total
-/// por día.
+/// UC-402: semana, mes y año en curso, actividades que muestra el grupo y su
+/// total por día (y por mes para el año).
 class GroupProgress {
   const GroupProgress({
     required this.week,
@@ -157,11 +195,18 @@ class GroupProgress {
     required this.types,
     this.series = const {},
     this.effort = const {},
+    this.year,
+    this.monthlySeries = const {},
   });
 
   final ActivityWeek week;
   final ActivityWeek month;
+
+  /// null si la API todavía no lo envía: no se ofrece el año.
+  final ActivityWeek? year;
   final List<ActivityGroupType> types;
+  /// Total por mes del año; la fecha es el día 1 de cada mes.
+  final Map<ActivityGroupType, List<ProgressDay>> monthlySeries;
   final Map<ActivityGroupType, List<ProgressDay>> series;
 
   /// Vacío si la API todavía no lo envía.
@@ -178,6 +223,7 @@ class ActivityGroup {
     required this.type,
     this.progress,
     this.members = const [],
+    this.image,
   });
 
   final int activityGroupID;
@@ -186,6 +232,7 @@ class ActivityGroup {
   final ActivityGroupType type;
   final GroupProgress? progress;
   final List<GroupParticipant> members;
+  final GroupImageRef? image;
 }
 
 /// Los dos grupos de la persona; null en el que todavía no tiene.

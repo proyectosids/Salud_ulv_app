@@ -12,6 +12,7 @@ import 'package:flutter_map_location_marker/flutter_map_location_marker.dart'
     show LocationMarkerPosition;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_backend.dart';
@@ -140,7 +141,7 @@ void main() {
     });
 
     test('el color se entrega como #RRGGBB', () {
-      expect(map3DHexColor(mapRouteColor), '#448aff');
+      expect(map3DHexColor(const Color(0xFF448AFF)), '#448aff');
       expect(map3DHexColor(const Color(0xFFFFFFFF)), '#ffffff');
     });
 
@@ -186,6 +187,8 @@ void main() {
       VoidCallback? onReady,
       MapStyle style = MapStyle.vmap3D,
       Key? key,
+      bool watchConnection = true,
+      bool reachable = false,
     }) {
       return tester.pumpWidget(
         MaterialApp(
@@ -206,6 +209,8 @@ void main() {
               onUnavailable: onUnavailable,
               onReady: onReady,
               backendFactory: (config) => backend = _FakeBackend(config),
+              watchConnection: watchConnection,
+              connectionCheck: () async => reachable,
             ),
           ),
         ),
@@ -415,6 +420,79 @@ void main() {
       await tester.pump();
 
       expect(reasons, ['sin conexión']);
+    });
+
+    Future<List<String>> failResources(
+      WidgetTester tester, {
+      int times = 2,
+      bool watchConnection = true,
+      bool reachable = false,
+    }) async {
+      final reasons = <String>[];
+      await pumpMap(
+        tester,
+        onUnavailable: reasons.add,
+        watchConnection: watchConnection,
+        reachable: reachable,
+      );
+      backend.config.events.onReady();
+      await tester.pump();
+      for (var i = 0; i < times; i++) {
+        backend.config.events.onResourceError!();
+      }
+      await tester.pump();
+      await tester.pump();
+      return reasons;
+    }
+
+    testWidgets('si se pierde la conexión ya cargado se avisa', (tester) async {
+      expect(await failResources(tester), [
+        'Se perdió la conexión con el mapa 3D.',
+      ]);
+    });
+
+    testWidgets('un solo fallo suelto no cambia el mapa', (tester) async {
+      expect(await failResources(tester, times: 1), isEmpty);
+    });
+
+    testWidgets('si el servidor responde se sigue en 3D', (tester) async {
+      expect(await failResources(tester, reachable: true), isEmpty);
+    });
+
+    testWidgets('con el mapa guardado los fallos no cuentan', (tester) async {
+      expect(await failResources(tester, watchConnection: false), isEmpty);
+    });
+
+    testWidgets('el aviso ofrece reintentar y se cierra solo', (tester) async {
+      var retries = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showMap3DUnavailableMessage(
+                  context,
+                  'Sin conexión.',
+                  onRetry: () => retries++,
+                ),
+                child: const Text('avisar'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('avisar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(retries, 1);
+
+      await tester.tap(find.text('avisar'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(find.text('Reintentar'), findsNothing);
     });
 
     testWidgets('si el estilo tarda demasiado se avisa que no está disponible',

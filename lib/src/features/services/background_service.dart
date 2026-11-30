@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 // UC-203: datos de la actividad en curso para la notificación
 import 'package:salud_ulv_app/src/features/services/exercise_notification_text.dart';
+// CAMBIO (notificaciones con color): color de la paleta elegida.
+import 'package:salud_ulv_app/src/features/services/notification_theme_color.dart';
 // UC-202: el motor de la caminata vive en este servicio (Android)
 import 'package:salud_ulv_app/src/core/data/source/local/preferences/exercise_preferences_store.dart';
 import 'package:salud_ulv_app/src/features/services/service_lifecycle.dart';
@@ -122,9 +124,12 @@ void onStart(ServiceInstance service) async {
           !uiExerciseBusy;
       if (!idle) return;
       unawaited(
-        power.showQuietNotification(
-          title: automaticRecordingTitle,
-          content: automaticRecordingContent,
+        loadNotificationColor().then(
+          (color) => power.showQuietNotification(
+            title: automaticRecordingTitle,
+            content: automaticRecordingContent,
+            color: color.toARGB32(),
+          ),
         ),
       );
     });
@@ -331,9 +336,17 @@ void onStart(ServiceInstance service) async {
             content,
             allowRefresh: !automaticIdle,
           )) {
-            service.setForegroundNotificationInfo(
+            // CAMBIO (notificaciones con color): primero el plugin (guarda el
+            // texto) y enseguida la misma notificación con el color.
+            final color = await loadNotificationColor();
+            await service.setForegroundNotificationInfo(
               title: title,
               content: content,
+            );
+            await power.showSessionNotification(
+              title: title,
+              content: content,
+              color: color.toARGB32(),
             );
             // UC-202: el texto de reposo del modo automático solo se deja visible
             // 10 s.

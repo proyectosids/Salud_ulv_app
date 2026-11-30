@@ -25,6 +25,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/ruler_picker.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/stepper.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
 import 'package:salud_ulv_app/src/features/services/anthro_sync_service.dart'; // CAMBIO (envío)
 
 class AddAdvancedAnthroPage extends StatelessWidget {
@@ -255,6 +257,8 @@ class _AddAdvancedAnthroPageState
       backgroundColor: colors.background,
       appBar: AppBar(
         elevation: 0,
+        // CAMBIO (toques suaves): línea de color bajo el título.
+        shape: softAppBarLine(context),
         title: CustomTextWidget(
           label: 'Más datos antropométricos',
           fontSize: context.fontsSize.headline,

@@ -4,11 +4,14 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
+  file_selector_windows
   flutter_secure_storage_windows
+  gal
   geolocator_windows
   location
   maplibre_native
   permission_handler_windows
+  share_plus
   url_launcher_windows
 )
 

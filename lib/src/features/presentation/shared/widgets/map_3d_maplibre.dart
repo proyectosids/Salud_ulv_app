@@ -8,11 +8,11 @@
 // widgets de Flutter se pueden poner encima sin problemas.
 //
 // Notas de este motor:
-//  • Las capas son declarativas: la ruta, el último tramo en vivo y los puntos
-//    (inicio, fin, ubicación real) se pasan como capas del mapa; cuando
-//    cambian, el paquete actualiza solo lo que cambió.
-//  • Los puntos son círculos del propio mapa (no widgets), así que siempre van
-//    pegados al mapa aunque la cámara se incline o gire.
+//  • Las capas son declarativas: la ruta y el último tramo en vivo se pasan
+//    como capas del mapa; cuando cambian, el paquete actualiza solo lo que
+//    cambió.
+//  • Los puntos (inicio, fin, ubicación real) son widgets en una WidgetLayer,
+//    para que lleven icono como en los otros mapas.
 //  • Algunas clases de este paquete se llaman igual que las de flutter_map o
 //    que el MapStyle de la app (MapController, MapStyle, Marker...), por eso se
 //    importa con el prefijo `ml`.
@@ -24,11 +24,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre/maplibre.dart' as ml;
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart'
-    show mapRouteBorderColor, mapRouteColor, mapUserLocationColor;
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/color_palettes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_attribution.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_backend.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_satellite_style.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_markers.dart';
 
 class MapLibreBackend implements Map3DBackend {
   MapLibreBackend(this.config);
@@ -49,9 +49,6 @@ class MapLibreBackend implements Map3DBackend {
       ml.Feature<ml.LineString>(
         geometry: ml.LineString.from(points.map(_geographic)),
       );
-
-  ml.Feature<ml.Point> _point(LatLng point) =>
-      ml.Feature<ml.Point>(geometry: ml.Point(_geographic(point)));
 
   late final ml.MapOptions _options = ml.MapOptions(
     // Con "satélite": el estilo de map_3d_satellite_style.dart (imágenes de
@@ -84,6 +81,8 @@ class MapLibreBackend implements Map3DBackend {
     debugPrint('maplibre: $error');
     if (error.kind == ml.MapErrorKind.style) {
       config.events.onFailed('No se pudo cargar el estilo del mapa 3D.');
+    } else {
+      config.events.onResourceError?.call();
     }
   }
 
@@ -99,17 +98,29 @@ class MapLibreBackend implements Map3DBackend {
     width: .literal(width),
   );
 
-  ml.CircleLayer _circle(String id, LatLng at, Color color, double radius) =>
-      ml.CircleLayer(
-        id: id,
-        points: [_point(at)],
-        color: .literal(color),
-        radius: .literal(radius),
-        strokeColor: const .literal(Colors.white),
-        strokeWidth: const .literal(3),
-      );
+  ml.Marker _marker(LatLng point, double size, Widget child) =>
+      ml.Marker(point: _geographic(point), size: Size.square(size), child: child);
 
-  List<ml.Layer> _layers(Map3DScene scene) {
+  // Inicio, final y ubicación real son widgets sobre el mapa. La ubicación va
+  // al final para que nada la tape.
+  List<ml.Marker> _markers(Map3DScene scene, RouteColors colors) => [
+    if (scene.start != null)
+      _marker(
+        scene.start!,
+        30,
+        RouteMarker(kind: RouteMarkerKind.start, colors: colors),
+      ),
+    if (scene.end != null)
+      _marker(
+        scene.end!,
+        30,
+        RouteMarker(kind: RouteMarkerKind.end, colors: colors),
+      ),
+    if (scene.user != null)
+      _marker(scene.user!, 22, const UserLocationDot()),
+  ];
+
+  List<ml.Layer> _layers(Map3DScene scene, RouteColors colors) {
     final routeLines = scene.route.length > 1
         ? _routeFeatures.resolve(scene.route, (points) => [_line(points)])
         : const <ml.Feature<ml.LineString>>[];
@@ -117,18 +128,12 @@ class MapLibreBackend implements Map3DBackend {
         ? [_line(scene.liveSegment)]
         : const <ml.Feature<ml.LineString>>[];
 
-    // El orden es el de dibujo: bordes, líneas y, encima, los puntos. La
-    // ubicación de la persona va al final para que nada la tape.
+    // El orden es el de dibujo: bordes y, encima, líneas.
     return <ml.Layer>[
-      _polyline('route-casing', routeLines, mapRouteBorderColor, 9),
-      _polyline('route-live-casing', liveLines, mapRouteBorderColor, 9),
-      _polyline('route-line', routeLines, mapRouteColor, 5),
-      _polyline('route-live-line', liveLines, mapRouteColor, 5),
-      if (scene.start != null)
-        _circle('route-start', scene.start!, Colors.green, 8),
-      if (scene.end != null) _circle('route-end', scene.end!, Colors.red, 8),
-      if (scene.user != null)
-        _circle('user-location', scene.user!, mapUserLocationColor, 9),
+      _polyline('route-casing', routeLines, colors.casing, 9),
+      _polyline('route-live-casing', liveLines, colors.casing, 9),
+      _polyline('route-line', routeLines, colors.line, 5),
+      _polyline('route-live-line', liveLines, colors.line, 5),
     ];
   }
 
@@ -136,13 +141,15 @@ class MapLibreBackend implements Map3DBackend {
   // cada reconstrucción; solo cambian las capas.
   @override
   Widget build(BuildContext context, Map3DScene scene) {
+    final colors = routeColorsOf(context, darkMap: config.satellite);
     return ml.MapLibreMap(
       options: _options,
       onMapCreated: (controller) => _controller = controller,
       onStyleLoaded: (_) => _reportReady(),
       onError: _onError,
-      layers: _layers(scene),
+      layers: _layers(scene, colors),
       children: [
+        ml.WidgetLayer(markers: _markers(scene, colors)),
         // El crédito de las fuentes de datos es obligatorio; va como un botón
         // "i" (oculto hasta que se toca) y se sube para que no lo tape el
         // panel de la pantalla.

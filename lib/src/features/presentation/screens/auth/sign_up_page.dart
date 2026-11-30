@@ -289,10 +289,10 @@ class _SignUpPageState extends State<_SignUpPage> {
                       SendOTPEvent(_emailController.text.trim()),
                     );
                   } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please check your credentials'),
-                      ),
+                    // CAMBIO (rediseño de avisos): usa CustomSnackBar.
+                    CustomSnackBar.showError(
+                      context,
+                      'Please check your credentials',
                     );
                   }
                 }

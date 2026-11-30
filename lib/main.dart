@@ -31,6 +31,11 @@ import 'package:salud_ulv_app/src/core/data/source/local/sqflite/exercise_goal_r
 import 'package:salud_ulv_app/src/core/usecase/exercises/get_exercise_goals.dart';
 import 'package:salud_ulv_app/src/core/usecase/exercises/set_exercise_goal.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_bloc.dart';
+// Fotos del perfil
+import 'package:salud_ulv_app/src/core/data/source/local/files/profile_photo_store.dart';
+import 'package:salud_ulv_app/src/core/usecase/profile/profile_photo_usecases.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_bloc.dart';
+import 'package:salud_ulv_app/src/features/services/profile_photo_picker.dart';
 import 'package:salud_ulv_app/src/core/services/offline_map/offline_map_store.dart'; // Mapas sin conexión
 import 'package:salud_ulv_app/src/features/presentation/bloc/offline_map_bloc/offline_map_cubit.dart'; // Mapas sin conexión
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_backend.dart' show map3DStyleUrl; // Mapas sin conexión
@@ -41,6 +46,9 @@ import 'package:salud_ulv_app/src/core/usecase/map/map_style_preference_usecase.
 import 'package:salud_ulv_app/src/features/presentation/bloc/map_preference_bloc/map_preference_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/map_preference_bloc/map_preference_event.dart';
 import 'package:salud_ulv_app/src/features/services/background_service.dart';
+// Recordatorio de ejercicio: toques en la notificación y sesión vencida.
+import 'package:salud_ulv_app/src/features/services/local_notifications.dart';
+import 'package:salud_ulv_app/src/features/services/motivation_reminder_factory.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/current_user_service.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/token.dart';
 import 'package:salud_ulv_app/src/core/data/source/token/token_storage.dart';
@@ -57,9 +65,12 @@ import 'package:salud_ulv_app/src/features/services/map_tile_cache_service.dart'
 import 'package:salud_ulv_app/src/features/services/responsive_service.dart';
 
 import 'src/features/presentation/shared/themes/themes.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/map_error_handling.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  // Un fallo de red de los mapas nunca debe quedar como error sin atender.
+  installMapErrorSafetyNet();
   await dotenv.load(fileName: '.env');
   if (kReleaseMode) {
     debugPrint = (String? message, {int? wrapWidth}) {};
@@ -69,6 +80,9 @@ void main() async {
   // Va antes de initializeService(), que lee el modo de registro de caminatas.
   final closedGuestSession = await _closeGuestSession();
   await initializeService();
+  // Recordatorio de ejercicio: registra qué hacer al tocarlo y revisa si la app
+  // se abrió desde él (entonces MainWrapper abre Actividades).
+  await prepareNotificationTaps();
   // UC-402: las actividades pendientes se envían al abrir la app (también al
   // volver a ella) y cada día a las 12 am. No espera ni impide el arranque.
   // Los antropométricos siguen los mismos momentos; al abrir los envía
@@ -161,6 +175,19 @@ void main() async {
             create: (_) => MapPreferenceBloc(
               useCase: const MapStylePreferenceUseCase(MapPreferencesStore()),
             )..add(const LoadMapPreferenceEvent()),
+          ),
+
+          // Fotos del perfil: un solo bloc para toda la app. Perfil las cambia y
+          // el encabezado de Inicio muestra la de perfil. Cada pantalla pide
+          // recargarlas al abrirse, por si cambió la cuenta.
+          BlocProvider(
+            create: (_) => ProfilePhotoBloc(
+              useCase: ProfilePhotoUseCase(
+                const ProfilePhotoStore(),
+                const ProfilePhotoPicker(),
+                CurrentUserSession(),
+              ),
+            ),
           ),
 
           // Mapas sin conexión: guarda la zona alrededor de la persona (sola o
@@ -267,8 +294,9 @@ class MyApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         title: 'Salud ULV',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
+        // CAMBIO (paletas de color): los temas usan la paleta elegida.
+        theme: AppTheme.lightFor(themeController.palette),
+        darkTheme: AppTheme.darkFor(themeController.palette),
         themeMode: themeController.mode,
 
         // AppSkeletonConfig envuelve a tu responsiveAppBuilder
@@ -288,6 +316,11 @@ class MyApp extends StatelessWidget {
           listener: (context, state) {
             if (state is! AuthInitial) {
               FlutterNativeSplash.remove();
+            }
+            // Sin sesión no deben llegar recordatorios. Lo elegido se conserva
+            // por si solo venció la sesión.
+            if (state is Unauthenticated) {
+              unawaited(createMotivationReminderUseCase().cancelScheduled());
             }
           },
         ),

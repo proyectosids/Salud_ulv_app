@@ -19,6 +19,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/ruler_picker.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/stepper.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
 
 // ─────────────────────────────────────────────────────────
 // RegisterBasicAnthroPage
@@ -204,9 +206,11 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
             foregroundColor: colors.textPrimary,
             selectedBackgroundColor: colors.tertiary,
             // Texto claro sobre el color seleccionado en ambos temas
-            selectedForegroundColor: isDark
-                ? colors.textPrimary
-                : colors.textAlt,
+            // CAMBIO (paletas de color): o el que se lea, si el color es claro.
+            selectedForegroundColor: colors.readableOn(
+              colors.tertiary,
+              preferred: isDark ? colors.textPrimary : colors.textAlt,
+            ),
           ),
           onSelectionChanged: (selection) {
             setState(() {
@@ -290,6 +294,8 @@ class _RegisterBasicAnthroPageState extends State<_RegisterBasicAnthroPage> {
       appBar: AppBar(
         // backgroundColor: colors.background,
         elevation: 0,
+        // CAMBIO (toques suaves): línea de color bajo el título.
+        shape: softAppBarLine(context),
         title: CustomTextWidget(
           label: 'Registro de antropometría',
           fontSize: context.fontsSize.headline,

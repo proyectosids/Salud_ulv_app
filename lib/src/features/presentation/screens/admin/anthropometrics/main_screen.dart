@@ -41,6 +41,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/value_ran
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/containers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/data_tiles.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/services/check_connection.dart';
 import 'package:salud_ulv_app/src/features/services/loading_widgets_service.dart';
 
@@ -140,9 +142,7 @@ class _MainAnthroAdminPageState extends State<_MainAnthroAdminPage> {
             BlocListener<AnthroGetAllAdminBloc, AnthroState>(
               listener: (context, state) {
                 if (state is AnthroError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),

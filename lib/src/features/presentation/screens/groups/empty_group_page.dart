@@ -32,6 +32,8 @@ class EmptyGroupPage extends StatelessWidget {
               fontWeight: .w700,
               fontSize: context.fontsSize.title,
               textAlign: TextAlign.center,
+              // CAMBIO (toques suaves): título y apartados con color.
+              color: context.colors.softTitle,
             ),
             SizedBox(height: context.spacing.xl),
 
@@ -45,6 +47,7 @@ class EmptyGroupPage extends StatelessWidget {
             CustomTextWidget(
               icon: FontAwesomeIcons.peopleGroup,
               labelPrefix: 'Tu grupo ULV',
+              prefixColor: context.colors.softTitle,
               label: 'Regístrate en tu área de trabajo o en tu escuela',
               vertical: true,
               stretch: true,
@@ -55,6 +58,7 @@ class EmptyGroupPage extends StatelessWidget {
             CustomTextWidget(
               icon: FontAwesomeIcons.personRunning,
               labelPrefix: 'Grupo de actividad',
+              prefixColor: context.colors.softTitle,
               label:
                   'Corre, camina o pedalea con estudiantes y empleados de la universidad',
               vertical: true,
@@ -66,6 +70,7 @@ class EmptyGroupPage extends StatelessWidget {
             CustomTextWidget(
               icon: FontAwesomeIcons.shoePrints,
               labelPrefix: 'Avance del equipo',
+              prefixColor: context.colors.softTitle,
               label: 'Mira los pasos y kilómetros de cada integrante en la semana',
               vertical: true,
               stretch: true,

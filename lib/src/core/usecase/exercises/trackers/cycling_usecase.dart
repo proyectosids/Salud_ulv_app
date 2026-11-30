@@ -8,6 +8,7 @@ import 'package:salud_ulv_app/src/core/repositories/repos/exercise_sample_repo.d
 import 'package:salud_ulv_app/src/core/repositories/repos/anthro_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/current_user_session_repo.dart';
+import 'package:salud_ulv_app/src/core/services/activity_save_rules.dart';
 import 'package:salud_ulv_app/src/core/services/error_handlers.dart';
 import 'package:salud_ulv_app/src/core/services/exercise_services.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
@@ -250,10 +251,15 @@ class CyclingActivityUsecase
     final currentElapsed = elapsed;
     final currentDistance = distance;
 
+    // CAMBIO: la regla vive en activity_save_rules.dart (la usa también la
+    // pantalla de actividades).
     if (currentElapsed == null ||
-        currentElapsed.inSeconds < 10 ||
         currentDistance == null ||
-        currentDistance == 0) {
+        !isActivitySavable(
+          categoryID: _categoryID,
+          elapsed: currentElapsed,
+          distance: currentDistance,
+        )) {
       await discard();
       throw ExerciseValidationException(
         'No es posible guardar actividades menores a 10 segundos o sin distancia recorrida',

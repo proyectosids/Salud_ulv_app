@@ -27,6 +27,10 @@ import io.flutter.plugin.common.MethodChannel
 //    contexto de la aplicación (no el de una Activity) porque en el servicio no
 //    hay Activity.
 //
+// CAMBIO (notificaciones con color): "showSessionNotification" vuelve a dibujar
+// la notificación fija del servicio con el color de la paleta (el plugin
+// flutter_background_service no permite elegirlo).
+//
 // 2) CONTROL DEL "WAKE LOCK" DEL SERVICIO (Fase 2, modo automático). El plugin
 //    flutter_background_service toma un wake lock al arrancar y nunca lo suelta.
 //    Con el modo automático el servicio vive todo el día esperando movimiento y,
@@ -193,6 +197,15 @@ private class ServiceWakeLockHandler(private val context: Context) :
                 showQuietNotification(
                     call.argument<String>("title") ?: "",
                     call.argument<String>("content") ?: "",
+                    call.argument<Number>("color")?.toInt(),
+                ),
+            )
+            // La notificación de la actividad, con el color de la paleta.
+            "showSessionNotification" -> result.success(
+                showSessionNotification(
+                    call.argument<String>("title") ?: "",
+                    call.argument<String>("content") ?: "",
+                    call.argument<Number>("color")?.toInt(),
                 ),
             )
             // Sin actividad: se sueltan el propio y el del plugin.
@@ -225,7 +238,7 @@ private class ServiceWakeLockHandler(private val context: Context) :
     // id) con un canal de importancia mínima: el servicio sigue en primer plano.
     // La próxima vez que el plugin actualice su texto (al empezar una actividad)
     // volverá a su canal normal.
-    private fun showQuietNotification(title: String, content: String): Boolean {
+    private fun showQuietNotification(title: String, content: String, color: Int?): Boolean {
         return try {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -242,33 +255,65 @@ private class ServiceWakeLockHandler(private val context: Context) :
                 Notification.Builder(context).setPriority(Notification.PRIORITY_MIN)
             }
 
-            // Icono pequeño del propio plugin del servicio; si no existe, el de la app.
-            val smallIcon = context.resources
-                .getIdentifier("ic_bg_service_small", "drawable", context.packageName)
-                .takeIf { it != 0 } ?: context.applicationInfo.icon
-
-            builder.setSmallIcon(smallIcon)
-                .setContentTitle(title)
-                .setContentText(content)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-
-            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
-                builder.setContentIntent(
-                    PendingIntent.getActivity(
-                        context,
-                        QUIET_REQUEST_CODE,
-                        launch,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    ),
-                )
-            }
-
+            fillServiceNotification(builder, title, content, color)
             manager.notify(SERVICE_NOTIFICATION_ID, builder.build())
             true
         } catch (error: Throwable) {
             Log.w(TAG, "No se pudo bajar la prioridad de la notificación: ${error.message}")
             false
+        }
+    }
+
+    // Misma notificación (id y canal del plugin del servicio) con color. Solo
+    // si el canal ya existe: lo crea el plugin al arrancar el servicio.
+    private fun showSessionNotification(title: String, content: String, color: Int?): Boolean {
+        return try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (manager.getNotificationChannel(SERVICE_CHANNEL_ID) == null) return false
+                Notification.Builder(context, SERVICE_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context).setPriority(Notification.PRIORITY_LOW)
+            }
+
+            fillServiceNotification(builder, title, content, color)
+            manager.notify(SERVICE_NOTIFICATION_ID, builder.build())
+            true
+        } catch (error: Throwable) {
+            Log.w(TAG, "No se pudo dar color a la notificación: ${error.message}")
+            false
+        }
+    }
+
+    private fun fillServiceNotification(
+        builder: Notification.Builder,
+        title: String,
+        content: String,
+        color: Int?,
+    ) {
+        // Icono pequeño del servicio (la app lo reemplaza por el suyo); si no
+        // existe, el de la app.
+        val smallIcon = context.resources
+            .getIdentifier("ic_bg_service_small", "drawable", context.packageName)
+            .takeIf { it != 0 } ?: context.applicationInfo.icon
+
+        builder.setSmallIcon(smallIcon)
+            .setContentTitle(title)
+            .setContentText(content)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        if (color != null) builder.setColor(color)
+
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    QUIET_REQUEST_CODE,
+                    launch,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
         }
     }
 
@@ -303,6 +348,8 @@ private class ServiceWakeLockHandler(private val context: Context) :
 
     private companion object {
         const val TAG = "NativeStepChannel"
+        // Canal que crea flutter_background_service cuando no se le indica otro.
+        const val SERVICE_CHANNEL_ID = "FOREGROUND_DEFAULT"
         const val LOCK_TAG = "SaludUlv:walkSession"
 
         // Una caminata nunca dura más de un día (a las 00:00 se cierra); el límite

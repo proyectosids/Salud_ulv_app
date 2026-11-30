@@ -18,6 +18,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_wid
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tabs_menu.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
 
 // UC-401 (cambios): pantalla de la pestaña "Grupos".
 //  • Pide a la API los dos grupos de la persona (antes dependía del groupID del
@@ -29,6 +31,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tabs_menu
 // CAMBIO (rediseño):
 //  • Las secciones se cambian arriba con TabbedContainer (tabs_menu.dart).
 //  • Jalar hacia abajo recarga la pantalla sin perder la sección ni el periodo.
+// CAMBIO (portada y podio): cada grupo recibe su imagen, y el final de la lista
+// deja libre el espacio que tapa la barra de navegación flotante.
 class MemberGroupPage extends StatelessWidget {
   const MemberGroupPage({super.key, this.dependencies});
 
@@ -135,6 +139,8 @@ class _MemberGroupPageState extends State<_MemberGroupPage> {
         centerTitle: true,
         automaticallyImplyLeading: false,
         backgroundColor: context.colors.surface,
+        // CAMBIO (toques suaves): línea de color bajo el título.
+        shape: softAppBarLine(context),
         title: CustomTextWidget(
           label: 'Grupos',
           fontSize: context.fontsSize.headline,
@@ -187,7 +193,9 @@ class _MemberGroupPageState extends State<_MemberGroupPage> {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.all(context.spacing.xs),
+      padding: EdgeInsets.all(context.spacing.xs).add(
+        EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      ),
       children: [
         TabbedContainer(
           initialIndex: _section,
@@ -226,6 +234,8 @@ class _MemberGroupPageState extends State<_MemberGroupPage> {
         subtitle: (group.path ?? []).join(' · '),
         progress: group.progress,
         members: group.members ?? [],
+        image: group.image,
+        images: widget.dependencies.images,
       ),
     ];
   }
@@ -247,6 +257,8 @@ class _MemberGroupPageState extends State<_MemberGroupPage> {
         subtitle: group.description,
         progress: group.progress,
         members: group.members,
+        image: group.image,
+        images: widget.dependencies.images,
       ),
       BlocBuilder<ChangeActivityGroupBloc, GroupState>(
         builder: (context, state) {
@@ -286,11 +298,19 @@ class _MemberGroupPageState extends State<_MemberGroupPage> {
   }) {
     return [
       SizedBox(height: context.spacing.lg),
+      // CAMBIO (toques suaves): icono dentro de un círculo pastel.
       Center(
-        child: FaIcon(
-          FontAwesomeIcons.peopleGroup,
-          size: context.spacing.xxl,
-          color: context.colors.tertiary,
+        child: Container(
+          padding: EdgeInsets.all(context.spacing.md),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: context.colors.softFill,
+          ),
+          child: FaIcon(
+            FontAwesomeIcons.peopleGroup,
+            size: context.spacing.xxl,
+            color: context.colors.onSoftFill,
+          ),
         ),
       ),
       SizedBox(height: context.spacing.md),

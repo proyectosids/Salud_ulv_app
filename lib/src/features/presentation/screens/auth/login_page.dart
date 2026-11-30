@@ -25,6 +25,8 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_even
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/sign_up_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 
 class SignInPage extends StatelessWidget {
   const SignInPage({super.key});
@@ -125,9 +127,7 @@ class _SignInPageState extends State<_SignInPage> {
               );
             }
             if (state is AuthError) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(state.message)));
+              CustomSnackBar.showError(context, state.message);
             }
           },
     

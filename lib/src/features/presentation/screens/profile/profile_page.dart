@@ -1,7 +1,35 @@
+// CAMBIOS (rediseño del perfil):
+// - Tarjeta nueva con foto de perfil y de fondo (ProfileHeaderCard), guardadas
+//   solo en el teléfono (ProfilePhotoBloc).
+// - Todas las opciones usan SettingsGroup / SettingsTile; las que tienen varias
+//   alternativas abren un diálogo (el tema era un menú emergente).
+// - "Cuenta" se divide en "Mi cuenta" y "Sesión"; "Personales" pasa a llamarse
+//   "Datos personales"; fila nueva "Acerca de".
+// - ARREGLO: "Eliminar cuenta" no tenía botones y no borraba la cuenta.
+//
 // CAMBIOS (UC-502): "Personales" abre un formulario con sexo y fecha de
 // nacimiento que se guarda en el servidor (antes solo el sexo, solo local, con
 // SetGenderBloc); el perfil muestra la fecha de nacimiento.
+//
+// CAMBIOS (recordatorio de ejercicio): nueva sección "Recordatorios" debajo de
+// Ejercicios (solo cuentas de Miembro). Al cerrar sesión o borrar la cuenta se
+// apaga.
+//
+// CAMBIOS (ver bienvenida otra vez): en "Información" hay una fila "Ver
+// bienvenida" (solo cuentas de Miembro, las únicas que la ven al registrarse)
+// que vuelve a mostrar el onboarding. Ver [_ReplayOnboardingTile].
+import 'dart:async'; // recordatorio de ejercicio (unawaited)
+
 import 'package:flutter/material.dart';
+// Recordatorio de ejercicio: sección "Recordatorios".
+import 'package:salud_ulv_app/src/features/presentation/bloc/motivation_reminder_bloc/motivation_reminder_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/motivation_reminder_bloc/motivation_reminder_event.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/motivation_reminder_section.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
+import 'package:salud_ulv_app/src/features/services/motivation_reminder_factory.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/preferences/onboarding_store.dart'; // ONBOARDING
+import 'package:salud_ulv_app/src/core/usecase/onboarding/onboarding_usecase.dart'; // ONBOARDING
+import 'package:salud_ulv_app/src/features/presentation/screens/onboarding/onboarding_overlay.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/core/data/source/network/personal_info_controller.dart';
 import 'package:salud_ulv_app/src/core/usecase/profile/personal_info_usecases.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/personal_info_bloc/personal_info_bloc.dart';
@@ -31,12 +59,8 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profil
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/auth/splash_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/select_role_page.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/helpers/fomaters.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/launch_url.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/containers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/popups.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
@@ -53,6 +77,17 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/exercise_settings_section.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/map_preference_section.dart';
+// CAMBIO (paletas de color): fila "Paleta de colores" en Apariencia.
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/palette_section.dart';
+// CAMBIO (rediseño del perfil).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/settings_tiles.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/about_page.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/profile/profile_header_card.dart';
+import 'package:salud_ulv_app/src/core/data/source/local/files/profile_photo_store.dart';
+import 'package:salud_ulv_app/src/core/models/profile_photo.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_event.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_state.dart';
 import 'package:salud_ulv_app/src/features/services/auto_recording_permission_service.dart';
 import 'package:salud_ulv_app/src/features/services/exercise_permission_service.dart';
 
@@ -94,6 +129,7 @@ class ProfileMainPage extends StatelessWidget {
               UserLocalRepo(),
               TokenHandler(),
               TokenStorage(),
+              photoRepo: const ProfilePhotoStore(),
             ),
           ),
         ),
@@ -111,6 +147,13 @@ class ProfileMainPage extends StatelessWidget {
               CurrentUserSession(),
             ),
           )..add(LoadPersonalInfoEvent()),
+        ),
+
+        // Recordatorio de ejercicio: solo se crea si la sección se muestra.
+        BlocProvider(
+          create: (context) => MotivationReminderBloc(
+            useCase: createMotivationReminderUseCase(),
+          )..add(const LoadMotivationReminderEvent()),
         ),
 
         // UC-202 · Fase 2: modo de registro de las caminatas (Ejercicios).
@@ -140,7 +183,7 @@ class _ProfileMainPage extends StatefulWidget {
 }
 
 class _ProfileMainPageState extends State<_ProfileMainPage> {
-  late String? email;
+  String? email;
 
   @override
   void initState() {
@@ -149,6 +192,8 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
     context.read<CanChangeRoleBloc>().add(CanChangeRoleEvent());
     // UC-208: muestra las metas de la cuenta actual.
     context.read<ExerciseGoalsBloc>().add(const LoadExerciseGoalsEvent());
+    // Fotos de la cuenta actual (el bloc es de toda la app).
+    context.read<ProfilePhotoBloc>().add(const LoadProfilePhotosEvent());
   }
 
   @override
@@ -164,10 +209,7 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
         //   icon: Icon(Icons.arrow_back_ios_new, color: context.colors.primary),
         //   onPressed: () => Navigator.pop(context),
         // ),
-        title: Text(
-          'Perfil',
-          style: TextStyle(color: context.colors.textPrimary),
-        ),
+        title: CustomTextWidget(label: "Perfil", fontSize: context.fontsSize.headline, fontWeight: .w700,),
         centerTitle: true,
       ),
 
@@ -180,9 +222,8 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
             BlocListener<GetProfileInfoBloc, ProfileState>(
               listener: (context, state) {
                 if (state is ProfileError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  // CAMBIO (rediseño de avisos): usa CustomSnackBar.
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),
@@ -191,15 +232,19 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
               listener: (context, state) {
                 if (state is Unauthenticated) {
                   _turnOffAutomaticWalkRecording(context); // UC-202 · Fase 2
+                  // Sin sesión no debe quedar a la vista la foto de nadie.
+                  context.read<ProfilePhotoBloc>().add(
+                    const ClearProfilePhotosEvent(),
+                  );
+                  unawaited(createMotivationReminderUseCase().turnOff());
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(builder: (context) => SplashPage()),
                   );
                 }
                 if (state is AuthError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  // CAMBIO (rediseño de avisos): usa CustomSnackBar.
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),
@@ -208,6 +253,11 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
               listener: (context, state) {
                 if (state is Unauthenticated) {
                   _turnOffAutomaticWalkRecording(context); // UC-202 · Fase 2
+                  // Sin sesión no debe quedar a la vista la foto de nadie.
+                  context.read<ProfilePhotoBloc>().add(
+                    const ClearProfilePhotosEvent(),
+                  );
+                  unawaited(createMotivationReminderUseCase().turnOff());
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(builder: (context) => SplashPage()),
@@ -237,6 +287,14 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
               },
             ),
 
+            BlocListener<ProfilePhotoBloc, ProfilePhotoState>(
+              listener: (context, state) {
+                if (state is ProfilePhotoFailed) {
+                  CustomSnackBar.showError(context, state.message);
+                }
+              },
+            ),
+
             // BlocListener<CanChangeRoleBloc, ProfileState>(
             //   listener: (context, state) {
             //     if (state is CanChangeRole) {
@@ -249,309 +307,283 @@ class _ProfileMainPageState extends State<_ProfileMainPage> {
 
           child: SingleChildScrollView(
             child: Padding(
-              padding: EdgeInsets.all(context.spacing.sm),
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: .center,
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    // const SizedBox(height: 20),
+              padding: EdgeInsets.all(context.spacing.md),
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  BlocBuilder<GetProfileInfoBloc, ProfileState>(
+                    // Al releer el perfil no se borra la tarjeta.
+                    buildWhen: (_, state) => state is! ProfileLoading,
+                    builder: (context, state) {
+                      if (state is ProfileLoaded) {
+                        debugPrint(
+                          'IU profile user type: ${(state.user is User)}',
+                        );
+                        if (state.user is Member) {
+                          final member = state.user as Member;
+                          email = member.email;
+                          debugPrint('In the UI profile: $member');
 
-                    // Image.asset(
-                    //   'assets/logos/logoV2.png',
-                    //   width: 100,
-                    //   height: 100,
-                    // ),
-
-                    // const SizedBox(height: 20),
-                    BlocBuilder<GetProfileInfoBloc, ProfileState>(
-                      // Al releer el perfil no se borra la tarjeta.
-                      buildWhen: (_, state) => state is! ProfileLoading,
-                      builder: (context, state) {
-                        // final spacing = context.spacing;
-
-                        if (state is ProfileLoaded) {
-                          debugPrint(
-                            'IU profile user type: ${(state.user is User)}',
+                          return BlocBuilder<
+                            ProfilePhotoBloc,
+                            ProfilePhotoState
+                          >(
+                            builder: (context, photo) => ProfileHeaderCard(
+                              member: member,
+                              photos: photo.photos,
+                              saving: photo is ProfilePhotoSaving
+                                  ? photo.kind
+                                  : null,
+                              onEditPhoto: (kind) =>
+                                  _editPhoto(context, kind),
+                            ),
                           );
-                          if (state.user is Member) {
-                            final member = state.user as Member;
-                            email = member.email!;
-                            debugPrint('In the UI profile: $member');
+                        } else if (state.user is Admin) {
+                          final user = state.user as User;
+                          email = user.email;
 
-                            return BackgroundContainer(
-                              child: Column(
-                                mainAxisAlignment: .center,
-                                // crossAxisAlignment: .center,
-                                children: [
-                                  InitialsAvatar(
-                                    firstName: member.firstname!,
-                                    lastName: member.surname!,
-                                    size: context.iconSize.xxl,
-                                  ),
-                                  SizedBox(height: context.spacing.md),
-
-                                  CustomTextWidget(
-                                    labelPrefix:
-                                        '${member.firstname} ${member.surname} ${member.lastname}',
-                                    label: '',
-                                    fontSize: context.fontsSize.body,
-                                    // backgroundColor: context.colors.secondary.withAlpha(50),
-                                    // paddingSize: context.spacing.sm,
-                                  ),
-                                  SizedBox(height: context.spacing.sm),
-                                  CustomTextWidget(
-                                    label: member.email!,
-                                    fontSize: context.fontsSize.caption,
-                                    // labelPrefix: 'Correo: ',
-                                    // backgroundColor: context.colors.secondary.withAlpha(50),
-                                    // paddingSize: context.spacing.sm,
-                                  ),
-                                  // SizedBox(height: context.spacing.sm),
-                                  // CustomTextWidget(
-                                  //   label: member.userCode!,
-                                  //   fontSize: context.fontsSize.caption,
-                                  //   labelPrefix: 'Matrícula: ',
-                                  //   // backgroundColor: context.colors.secondary.withAlpha(50),
-                                  //   // paddingSize: context.spacing.sm,
-                                  // ),
-                                  SizedBox(height: context.spacing.lg),
-
-                                  Row(
-                                    mainAxisAlignment: .spaceEvenly,
-                                    crossAxisAlignment: .center,
-                                    mainAxisSize: .max,
-                                    children: [
-                                      // SizedBox(height: context.spacing.sm),
-                                      CustomTextWidget(
-                                        label: member.userCode!,
-                                        fontSize: context.fontsSize.caption,
-                                        labelPrefix: 'Matrícula: ',
-                                        // backgroundColor: context.colors.secondary.withAlpha(50),
-                                        // paddingSize: context.spacing.sm,
-                                      ),
-
-                                      if (member.gender != null) ...[
-                                        CustomTextWidget(
-                                          label: member.gender == 'male'
-                                              ? 'Masculino'
-                                              : 'Femenino',
-                                          fontSize: context.fontsSize.caption,
-                                          labelPrefix: 'Sexo: ',
-                                          // backgroundColor: context.colors.secondary.withAlpha(50),
-                                          // paddingSize: context.spacing.sm,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  SizedBox(height: context.spacing.sm),
-
-                                  if (member.dateOfBirth != null) ...[
-                                    CustomTextWidget(
-                                      label: formatDate(member.dateOfBirth!),
-                                      fontSize: context.fontsSize.caption,
-                                      labelPrefix: 'Fecha de nacimiento: ',
-                                    ),
-                                    SizedBox(height: context.spacing.sm),
-                                  ],
-
-                                  CustomTextWidget(
-                                    label: formatDate(member.createdAt!),
-                                    fontSize: context.fontsSize.caption,
-                                    labelPrefix: 'Miembro desde: ',
-                                    // backgroundColor: context.colors.secondary.withAlpha(50),
-                                    // paddingSize: context.spacing.sm,
-                                  ),
-                                ],
+                          return Column(
+                            mainAxisAlignment: .center,
+                            children: [
+                              TextTile(label: user.userCode!),
+                              Text('ID: ${user.userUUID} '),
+                              Text('Matricula: ${user.userCode} '),
+                              Text(
+                                '${user.firstname} ${user.surname} ${user.lastname}',
                               ),
-                            );
-                          } else if (state.user is Admin) {
-                            final user = state.user as User;
-
-                            return Column(
-                              mainAxisAlignment: .center,
-                              children: [
-                                TextTile(label: user.userCode!),
-                                Text('ID: ${user.userUUID} '),
-                                Text('Matricula: ${user.userCode} '),
-                                Text(
-                                  '${user.firstname} ${user.surname} ${user.lastname}',
-                                ),
-                                Text('Correo: ${user.email} '),
-                                Text('Perfil: ${user.currentRole} '),
-                              ],
-                            );
-                          }
-
-                          // else {
-                          //   final user = state.user as User;
-
-                          //   return Column(
-                          //     mainAxisAlignment: .center,
-                          //     children: [
-                          //       TextTile(label: user.userCode!,),
-                          //       Text('ID: ${user.userUUID} '),
-                          //       Text('Matricula: ${user.userCode} '),
-                          //       Text('${user.firstname} ${user.surname} ${user.lastname}'),
-                          //       Text('Correo: ${user.email} '),
-                          //       Text('Perfil: ${user.currentRole} '),
-                          //     ],
-                          //   );
-                          // }
+                              Text('Correo: ${user.email} '),
+                              Text('Perfil: ${user.currentRole} '),
+                            ],
+                          );
                         }
+                      }
 
-                        return const SizedBox();
-                      },
-                    ),
-                    SizedBox(height: context.spacing.xl),
+                      return const SizedBox();
+                    },
+                  ),
+                  SizedBox(height: context.spacing.lg),
 
-                    // SizedBox(height: context.spacing.md),
+                  const _AccountSettings(),
+                  SizedBox(height: context.spacing.lg),
 
-                    // // SectionTitle(title: 'Datos personales'), // Section
-                    // const SizedBox(height: 10),
-                    BackgroundContainer(
-                      child: Column(
-                        // mainAxisAlignment: .sr,
-                        crossAxisAlignment: .stretch,
-                        children: [
-                          CustomTextWidget(
-                            label: "Datos",
-                            fontSize: context.fontsSize.title,
-                            textAlign: .left,
-                          ),
-                          SizedBox(height: context.spacing.sm),
+                  const SettingsGroup(
+                    title: 'Apariencia',
+                    children: [
+                      _ThemeModeSelector(),
+                      // CAMBIO (paletas de color): elegir los colores.
+                      PaletteSelector(),
+                    ],
+                  ),
+                  SizedBox(height: context.spacing.lg),
 
-                          // IconTextTile(
-                          //   icon: Icons.person_search,
-                          //   label: "Registrar antopometricos",
-                          //   onTap: () => Navigator.push(
-                          //     context,
-                          //     MaterialPageRoute(
-                          //       builder: (context) => RegisterAnthroPage(),
-                          //     ),
-                          //   ),
-                          // ),
-                          // SizedBox(height: context.spacing.sm),
-                          IconTextTile(
-                            icon: Icons.person,
-                            label: "Personales",
-                            // UC-502: sexo y fecha de nacimiento.
-                            onTap: () => showPersonalInfoDialog(context),
-                          ),
-                          SizedBox(height: context.spacing.lg),
+                  // UC-202 · Fase 2 + UC-208: Ejercicios (registro de
+                  // caminatas y metas), juntos en un solo apartado.
+                  const ExerciseSettingsSection(),
+                  SizedBox(height: context.spacing.lg),
 
-                          CustomTextWidget(
-                            label: 'Apariencia',
-                            fontSize: context.fontsSize.title,
-                            textAlign: .left,
-                          ),
-                          SizedBox(height: context.spacing.sm),
-                          const _ThemeModeSelector(),
-                          SizedBox(height: context.spacing.lg),
+                  // Recordatorio de ejercicio (solo Miembro).
+                  const _MemberReminderSettings(),
 
-                          // UC-202 · Fase 2 + UC-208: Ejercicios (registro de
-                          // caminatas y metas), juntos en un solo apartado.
-                          const ExerciseSettingsSection(),
-                          SizedBox(height: context.spacing.lg),
+                  // Mapa predeterminado: el que se abre siempre en
+                  // Actividades y al ver una ruta (shared_preferences).
+                  const MapPreferenceSection(),
+                  SizedBox(height: context.spacing.lg),
 
-                          // Mapa predeterminado: el que se abre siempre en
-                          // Actividades y al ver una ruta (shared_preferences).
-                          const MapPreferenceSection(),
-                          SizedBox(height: context.spacing.lg),
+                  const _InformationSettings(),
+                  SizedBox(height: context.spacing.lg),
 
-                          CustomTextWidget(
-                            label: "Cuenta",
-                            fontSize: context.fontsSize.title,
-                            textAlign: .left,
-                          ),
-                          SizedBox(height: context.spacing.sm),
-
-                          BlocBuilder<CanChangeRoleBloc, ProfileState>(
-                            builder: (context, state) {
-                              debugPrint(state.toString());
-                              if (state is CanChangeRole) {
-                                return IconTextTile(
-                                  icon: Icons.verified_user,
-                                  label: "Cambiar cuenta",
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const SelectRolePage(),
-                                    ),
-                                  ),
-                                );
-                              }
-                              return SizedBox();
-                            },
-                          ),
-                          // final spacing = context.spacing;
-                          SizedBox(height: context.spacing.sm),
-
-                          IconTextTile(
-                            icon: Icons.password,
-                            label: "Eliminar cuenta",
-                            onTap: () => CustomDialog.show(
-                              context,
-                              title: "Borrar cuenta",
-                              child: CustomTextWidget(
-                                label:
-                                    "¿Seguro que quiere borrar su cuenta? Todo los datos y progreso de la cuenta $email se perderán",
-                              ),
-                              onOkPressed: () => context
-                                  .read<DeleteAccBloc>()
-                                  .add(DeleteAccountEvent()),
-                            ),
-                          ),
-                          SizedBox(height: context.spacing.sm),
-
-                          IconTextTile(
-                            icon: Icons.logout,
-                            label: "Cerrar sesión",
-                            onTap: () => CustomDialog.show(
-                              context,
-                              title: "Cerrar sesión",
-                              child: CustomTextWidget(
-                                label: "¿Quieres cerrar sesión?",
-                              ),
-                              showActions: true,
-                              onOkPressed: () =>
-                                  context.read<LogoutBloc>().add(LogoutEvent()),
-                            ),
-                          ),
-                          SizedBox(height: context.spacing.lg),
-
-                          CustomTextWidget(
-                            label: "Información",
-                            fontSize: context.fontsSize.title,
-                            textAlign: .left,
-                          ),
-                          SizedBox(height: context.spacing.sm),
-
-                          IconTextTile(
-                            icon: Icons.privacy_tip,
-                            label: "Política de Privacidad",
-                            onTap: () => launchUrls(
-                              'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
-                            ),
-                          ),
-                          SizedBox(height: context.spacing.sm),
-
-                          // IconTextTile(
-                          //   icon: Icons.info,
-                          //   label: "Acerca de la aplicación",
-                          //   onTap: () => {}
-                          // ),
-                        ],
+                  SettingsGroup(
+                    title: 'Sesión',
+                    children: [
+                      SettingsTile(
+                        icon: Icons.logout_rounded,
+                        title: 'Cerrar sesión',
+                        onTap: () => _confirmLogout(context),
                       ),
-                    ),
-                  ],
-                ),
+                      SettingsTile(
+                        icon: Icons.delete_outline_rounded,
+                        title: 'Eliminar cuenta',
+                        danger: true,
+                        onTap: () => _confirmDeleteAccount(context),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: context.spacing.md),
+                ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  // Elegir de la galería o quitar la foto.
+  Future<void> _editPhoto(BuildContext context, ProfilePhotoKind kind) async {
+    final bloc = context.read<ProfilePhotoBloc>();
+    final hasPhoto = bloc.state.photos.pathOf(kind) != null;
+
+    final action = await showOptionsDialog<_PhotoAction>(
+      context,
+      title: kind == ProfilePhotoKind.avatar
+          ? 'Foto de perfil'
+          : 'Foto de fondo',
+      footnote: 'Se guarda solo en este teléfono.',
+      options: [
+        const SettingsOption(
+          value: _PhotoAction.pick,
+          label: 'Elegir de la galería',
+          icon: Icons.photo_library_rounded,
+        ),
+        if (hasPhoto)
+          const SettingsOption(
+            value: _PhotoAction.remove,
+            label: 'Quitar foto',
+            icon: Icons.delete_outline_rounded,
+            danger: true,
+          ),
+      ],
+    );
+
+    switch (action) {
+      case _PhotoAction.pick:
+        bloc.add(ChangeProfilePhotoEvent(kind));
+      case _PhotoAction.remove:
+        bloc.add(RemoveProfilePhotoEvent(kind));
+      case null:
+        break;
+    }
+  }
+
+  void _confirmLogout(BuildContext context) {
+    final bloc = context.read<LogoutBloc>();
+
+    CustomDialog.show(
+      context,
+      title: 'Cerrar sesión',
+      icon: Icons.logout_rounded,
+      showActions: true,
+      okLabel: 'Cerrar sesión',
+      onOkPressed: () => bloc.add(LogoutEvent()),
+      child: const CustomTextWidget(
+        label: '¿Quieres cerrar sesión?',
+        textAlign: TextAlign.center,
+        maxLines: null,
+      ),
+    );
+  }
+
+  void _confirmDeleteAccount(BuildContext context) {
+    final bloc = context.read<DeleteAccBloc>();
+    final account = email == null ? 'tu cuenta' : 'la cuenta $email';
+
+    CustomDialog.show(
+      context,
+      title: 'Eliminar cuenta',
+      icon: Icons.warning_amber_rounded,
+      iconColor: context.colors.danger,
+      showActions: true,
+      okLabel: 'Eliminar',
+      okColor: context.colors.danger,
+      onOkPressed: () => bloc.add(DeleteAccountEvent()),
+      child: CustomTextWidget(
+        label:
+            'Se perderán todos los datos y el progreso de $account. Esta '
+            'acción no se puede deshacer.',
+        textAlign: TextAlign.center,
+        maxLines: null,
+      ),
+    );
+  }
+}
+
+enum _PhotoAction { pick, remove }
+
+// Datos personales y, si la cuenta tiene más de un rol, cambiar de cuenta.
+class _AccountSettings extends StatelessWidget {
+  const _AccountSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<GetProfileInfoBloc>().state;
+    final canChange = context.watch<CanChangeRoleBloc>().state is CanChangeRole;
+    final isAdmin = profile is ProfileLoaded && profile.user is Admin;
+
+    return SettingsGroup(
+      title: 'Mi cuenta',
+      children: [
+        SettingsTile(
+          icon: Icons.person_rounded,
+          title: 'Datos personales',
+          subtitle: 'Sexo y fecha de nacimiento',
+          // UC-502: sexo y fecha de nacimiento.
+          onTap: () => showPersonalInfoDialog(context),
+        ),
+        if (canChange)
+          SettingsTile(
+            icon: Icons.verified_user_rounded,
+            title: 'Cambiar cuenta',
+            subtitle: isAdmin ? 'Administrador' : 'Miembro',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const SelectRolePage()),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// Acerca de, ver la bienvenida otra vez (solo Miembro) y privacidad.
+class _InformationSettings extends StatelessWidget {
+  const _InformationSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<GetProfileInfoBloc, ProfileState>(
+      // Al releer el perfil la fila no desaparece.
+      buildWhen: (_, state) => state is! ProfileLoading,
+      builder: (context, state) {
+        final isMember = state is ProfileLoaded && state.user is Member;
+
+        return SettingsGroup(
+          title: 'Información',
+          children: [
+            SettingsTile(
+              icon: Icons.info_outline_rounded,
+              title: 'Acerca de',
+              subtitle: 'La universidad y la aplicación',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AboutPage()),
+              ),
+            ),
+            // CAMBIO (ver bienvenida otra vez): repite el onboarding (solo
+            // cuentas de Miembro, igual que en MainWrapper).
+            if (isMember)
+              SettingsTile(
+                icon: Icons.slideshow_rounded,
+                title: 'Ver bienvenida',
+                onTap: () => showOnboardingReplay(
+                  context,
+                  useCase: OnboardingUseCase(
+                    const OnboardingStore(),
+                    CurrentUserSession(),
+                    UserLocalRepo(),
+                  ),
+                ),
+              ),
+            SettingsTile(
+              icon: Icons.privacy_tip_rounded,
+              title: 'Política de Privacidad',
+              trailingIcon: Icons.open_in_new_rounded,
+              onTap: () => launchUrls(
+                'https://ajrn-8bit.github.io/privacy_policies/salud-ulv/index.html',
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -566,74 +598,78 @@ void _turnOffAutomaticWalkRecording(BuildContext context) {
   );
 }
 
-class _ThemeModeSelector extends StatelessWidget {
-  const _ThemeModeSelector();
+// Recordatorio de ejercicio: la pestaña Actividades solo existe para Miembro,
+// así que la sección también.
+class _MemberReminderSettings extends StatelessWidget {
+  const _MemberReminderSettings();
 
   @override
   Widget build(BuildContext context) {
-    final controller = ThemeControllerScope.of(context);
-    final modeLabel = switch (controller.mode) {
-      ThemeMode.system => 'Usar configuración del dispositivo',
-      ThemeMode.light => 'Modo claro',
-      ThemeMode.dark => 'Modo oscuro',
-    };
+    return BlocBuilder<GetProfileInfoBloc, ProfileState>(
+      // Al releer el perfil la sección no desaparece.
+      buildWhen: (_, state) => state is! ProfileLoading,
+      builder: (context, state) {
+        if (state is! ProfileLoaded || state.user is! Member) {
+          return const SizedBox.shrink();
+        }
 
-    return PopupMenuButton<ThemeMode>(
-      tooltip: 'Cambiar apariencia',
-      initialValue: controller.mode,
-      onSelected: controller.setMode,
-      itemBuilder: (context) => const [
-        PopupMenuItem(
-          value: ThemeMode.system,
-          child: _ThemeModeOption(
-            icon: Icons.brightness_auto_rounded,
-            label: 'Sistema',
-          ),
-        ),
-        PopupMenuItem(
-          value: ThemeMode.light,
-          child: _ThemeModeOption(
-            icon: Icons.light_mode_rounded,
-            label: 'Claro',
-          ),
-        ),
-        PopupMenuItem(
-          value: ThemeMode.dark,
-          child: _ThemeModeOption(
-            icon: Icons.dark_mode_rounded,
-            label: 'Oscuro',
-          ),
-        ),
-      ],
-      child: Semantics(
-        button: true,
-        label: 'Apariencia: $modeLabel',
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(switch (controller.mode) {
-            ThemeMode.system => Icons.brightness_auto_rounded,
-            ThemeMode.light => Icons.light_mode_rounded,
-            ThemeMode.dark => Icons.dark_mode_rounded,
-          }, color: context.colors.secondary),
-          title: const Text('Tema de la aplicación'),
-          subtitle: Text(modeLabel),
-          trailing: const Icon(Icons.expand_more_rounded),
-        ),
-      ),
+        return Padding(
+          padding: EdgeInsets.only(bottom: context.spacing.lg),
+          child: const MotivationReminderSection(),
+        );
+      },
     );
   }
 }
 
-class _ThemeModeOption extends StatelessWidget {
-  const _ThemeModeOption({required this.icon, required this.label});
+class _ThemeModeSelector extends StatelessWidget {
+  const _ThemeModeSelector();
 
-  final IconData icon;
-  final String label;
+  static IconData _icon(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => Icons.brightness_auto_rounded,
+    ThemeMode.light => Icons.light_mode_rounded,
+    ThemeMode.dark => Icons.dark_mode_rounded,
+  };
+
+  static String _label(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => 'Usar configuración del dispositivo',
+    ThemeMode.light => 'Modo claro',
+    ThemeMode.dark => 'Modo oscuro',
+  };
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)],
+    final controller = ThemeControllerScope.of(context);
+
+    return SettingsTile(
+      icon: _icon(controller.mode),
+      title: 'Tema de la aplicación',
+      subtitle: _label(controller.mode),
+      onTap: () => _chooseMode(context, controller),
     );
+  }
+
+  Future<void> _chooseMode(
+    BuildContext context,
+    ThemeController controller,
+  ) async {
+    final selected = await showOptionsDialog<ThemeMode>(
+      context,
+      title: 'Tema de la aplicación',
+      selected: controller.mode,
+      options: [
+        for (final mode in [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
+          SettingsOption(
+            value: mode,
+            label: switch (mode) {
+              ThemeMode.system => 'Sistema',
+              ThemeMode.light => 'Claro',
+              ThemeMode.dark => 'Oscuro',
+            },
+            icon: _icon(mode),
+          ),
+      ],
+    );
+    if (selected != null) await controller.setMode(selected);
   }
 }

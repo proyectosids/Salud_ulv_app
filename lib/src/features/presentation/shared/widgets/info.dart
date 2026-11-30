@@ -102,11 +102,13 @@ class CustomTextWidget extends StatelessWidget {
     this.vertical = false,
     this.stretch = false,
     this.color,
+    this.prefixColor,
     this.backgroundColor,
     this.icon,
     this.iconSize,
     this.paddingSize = 0,
     this.underline = false,
+    this.maxLines = 4,
   });
 
   final String label;
@@ -127,7 +129,13 @@ class CustomTextWidget extends StatelessWidget {
   final bool stretch;
   final bool underline;
 
+  // CAMBIO (diálogos cortados): líneas máximas del texto; null = completo. Antes
+  // eran siempre 4 y los mensajes largos de los diálogos se cortaban.
+  final int? maxLines;
+
   final Color? color;
+  // CAMBIO (toques suaves): color propio para [labelPrefix].
+  final Color? prefixColor;
   final Color? backgroundColor;
 
   final FaIconData? icon;
@@ -160,7 +168,7 @@ class CustomTextWidget extends StatelessWidget {
         : TextDecoration.none;
 
     final prefixStyle = TextStyle(
-      color: textColor,
+      color: prefixColor ?? textColor,
       fontSize: prefixFontSize ?? fontsize.body,
       fontWeight: prefixFontWeight,
       height: prefixLineHeight ?? lineHeight,
@@ -266,8 +274,9 @@ class CustomTextWidget extends StatelessWidget {
               ),
           ],
         ),
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
+        maxLines: maxLines,
+        // Con maxLines null, "ellipsis" dejaría una sola línea.
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
         softWrap: true,
         textAlign: textAlign,
       );
@@ -389,14 +398,15 @@ class InitialsAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: backgroundColor ?? colors.surface,
-        border: Border.all(color: colors.border),
+        // CAMBIO (toques suaves): fondo pastel y aro de color.
+        color: backgroundColor ?? colors.softFill,
+        border: Border.all(color: colors.onPrimary, width: 2),
       ),
       alignment: Alignment.center,
       child: Text(
         _initials,
         style: TextStyle(
-          color: textColor ?? colors.secondary,
+          color: textColor ?? colors.onSoftFill,
           fontSize: size * 0.4,
           fontWeight: fontWeight,
         ),

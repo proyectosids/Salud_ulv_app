@@ -5,6 +5,11 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dar
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
 
+// CAMBIO (diálogos que se desbordaban): el título y los botones quedan fijos y
+// el contenido se desplaza (teclado abierto, letra grande o textos largos). Por
+// eso [child] no debe traer Flexible, Expanded ni su propio desplazamiento.
+// Nuevo parámetro [okColor] para acciones que borran.
+//
 // CAMBIO (texto de los diálogos): el textTheme de la app trae el texto en negro
 // incluso en modo oscuro. Dentro del diálogo todo texto sin color propio usa
 // `textPrimary`, y el botón de aceptar escribe en blanco.
@@ -20,6 +25,7 @@ class CustomDialog extends StatelessWidget {
     this.showActions = false,
     this.okLabel = 'Aceptar',
     this.onOkPressed,
+    this.okColor,
     this.cancelLabel = 'Cancelar',
     this.onCancelPressed,
     this.icon,
@@ -44,6 +50,9 @@ class CustomDialog extends StatelessWidget {
 
   /// Acción al presionar aceptar.
   final VoidCallback? onOkPressed;
+
+  /// Fondo del botón de aceptar. Por defecto, el color secundario.
+  final Color? okColor;
 
   /// Label del botón de cancelar.
   final String cancelLabel;
@@ -76,6 +85,7 @@ class CustomDialog extends StatelessWidget {
     bool showActions = false,
     String okLabel = 'Aceptar',
     VoidCallback? onOkPressed,
+    Color? okColor,
     String cancelLabel = 'Cancelar',
     VoidCallback? onCancelPressed,
     IconData? icon,
@@ -97,6 +107,7 @@ class CustomDialog extends StatelessWidget {
         showActions: showActions,
         okLabel: okLabel,
         onOkPressed: onOkPressed,
+        okColor: okColor,
         cancelLabel: cancelLabel,
         onCancelPressed: onCancelPressed,
         icon: icon,
@@ -171,9 +182,15 @@ class CustomDialog extends StatelessWidget {
     final theme = Theme.of(context);
     // Blanco del tema sobre el botón verde: en claro es `textAlt` y en oscuro
     // `textPrimary` (los dos colores se invierten entre temas).
-    final onButton = theme.brightness == Brightness.dark
-        ? colors.textPrimary
-        : colors.textAlt;
+    // CAMBIO (paletas de color): en las paletas pastel oscuras el botón es
+    // claro, así que se comprueba que el texto se lea.
+    final okFill = okColor ?? colors.secondary;
+    final onButton = colors.readableOn(
+      okFill,
+      preferred: theme.brightness == Brightness.dark
+          ? colors.textPrimary
+          : colors.textAlt,
+    );
 
     final dialog = Dialog(
       backgroundColor: Colors.transparent,
@@ -222,13 +239,22 @@ class CustomDialog extends StatelessWidget {
             if (title != null || showCloseButton)
               SizedBox(height: spacing.md),
 
-            // Imagen o ícono centrado.
-            if (centerVisual != null) ...[
-              Center(child: centerVisual),
-              SizedBox(height: spacing.md),
-            ],
-
-            child,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Imagen o ícono centrado.
+                    if (centerVisual != null) ...[
+                      Center(child: centerVisual),
+                      SizedBox(height: spacing.md),
+                    ],
+                    child,
+                  ],
+                ),
+              ),
+            ),
 
             // Botones de cancelar y aceptar.
             if (showActions) ...[
@@ -260,7 +286,7 @@ class CustomDialog extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: onTapedOK,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.secondary,
+                        backgroundColor: okFill,
                         foregroundColor: onButton,
                         padding: EdgeInsets.symmetric(
                           vertical: spacing.sm,

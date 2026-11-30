@@ -9,8 +9,8 @@
 //
 // Notas de este motor:
 //  • Los marcadores (inicio, fin y ubicación real) son widgets de Flutter.
-//  • La ruta se dibuja con una capa GeoJSON de línea (borde blanco + línea azul,
-//    como en el mapa 2D). El último tramo en vivo es otra fuente para que sus
+//  • La ruta se dibuja con una capa GeoJSON de línea (borde y línea con los
+//    colores de la paleta, como en el mapa 2D). El último tramo en vivo es otra fuente para que sus
 //    actualizaciones no obliguen a recalcular toda la ruta.
 //  • Si la GPU no está disponible (Android 9 o menor, por ejemplo) vmap dibuja
 //    con el lienzo normal: se ve inclinado pero con edificios planos y sin
@@ -19,11 +19,11 @@
 //    fallos sueltos de teselas (mala señal) se ignoran, vmap los reintenta.
 
 import 'package:flutter/material.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart'
-    show RoutePin, mapRouteBorderColor, mapRouteColor, mapUserLocationColor;
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/color_palettes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_attribution.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_backend.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_satellite_style.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_markers.dart';
 import 'package:vmap/vmap.dart';
 
 class VmapBackend implements Map3DBackend {
@@ -59,12 +59,22 @@ class VmapBackend implements Map3DBackend {
 
   // Capas de la ruta. Los bordes van antes que las líneas para que la unión
   // entre la ruta y el último tramo no deje costuras.
-  static final List<Map<String, Object?>> _routeLayers = [
-    _lineLayer('route-casing', 'route', mapRouteBorderColor, 9),
-    _lineLayer('route-live-casing', 'route-live', mapRouteBorderColor, 9),
-    _lineLayer('route-line', 'route', mapRouteColor, 5),
-    _lineLayer('route-live-line', 'route-live', mapRouteColor, 5),
-  ];
+  // Se guardan mientras no cambien los colores (la paleta elegida).
+  RouteColors? _layerColors;
+  List<Map<String, Object?>> _layers = const [];
+
+  List<Map<String, Object?>> _routeLayers(RouteColors colors) {
+    if (!identical(_layerColors, colors)) {
+      _layerColors = colors;
+      _layers = [
+        _lineLayer('route-casing', 'route', colors.casing, 9),
+        _lineLayer('route-live-casing', 'route-live', colors.casing, 9),
+        _lineLayer('route-line', 'route', colors.line, 5),
+        _lineLayer('route-live-line', 'route-live', colors.line, 5),
+      ];
+    }
+    return _layers;
+  }
 
   static Map<String, Object?> _lineLayer(
     String id,
@@ -108,10 +118,11 @@ class VmapBackend implements Map3DBackend {
       case VmapErrorKind.sprite:
       case VmapErrorKind.fonts:
         debugPrint('vmap: $error');
+        config.events.onResourceError?.call();
     }
   }
 
-  VmapOverlay _overlay(Map3DScene scene) => VmapOverlay(
+  VmapOverlay _overlay(Map3DScene scene, RouteColors colors) => VmapOverlay(
     sources: {
       'route': {
         'type': 'geojson',
@@ -123,44 +134,47 @@ class VmapBackend implements Map3DBackend {
       },
       if (config.terrain) _terrainSourceId: _terrainSource,
     },
-    layers: _routeLayers,
+    layers: _routeLayers(colors),
     terrain: config.terrain
         ? const {'source': _terrainSourceId, 'exaggeration': 1.0}
         : null,
   );
 
-  List<VmapMarker> _markers(Map3DScene scene) => [
+  List<VmapMarker> _markers(Map3DScene scene, RouteColors colors) => [
     if (scene.start != null)
       VmapMarker(
         point: scene.start!,
-        child: const RoutePin(icon: Icons.trip_origin, color: Colors.green),
+        width: 30,
+        height: 30,
+        child: RouteMarker(kind: RouteMarkerKind.start, colors: colors),
       ),
     if (scene.end != null)
       VmapMarker(
         point: scene.end!,
-        // La caja queda arriba del punto: la punta del pin marca el lugar.
-        alignment: Alignment.topCenter,
-        child: const RoutePin(icon: Icons.location_on, color: Colors.red),
+        width: 30,
+        height: 30,
+        child: RouteMarker(kind: RouteMarkerKind.end, colors: colors),
       ),
     if (scene.user != null)
       VmapMarker(
         point: scene.user!,
         width: 22,
         height: 22,
-        child: const _UserLocationDot(),
+        child: const UserLocationDot(),
       ),
   ];
 
   @override
   Widget build(BuildContext context, Map3DScene scene) {
+    final colors = routeColorsOf(context, darkMap: config.satellite);
     return Stack(
       fit: StackFit.expand,
       children: [
         Vmap(
           controller: _controller,
           style: _style,
-          overlay: _overlay(scene),
-          markers: _markers(scene),
+          overlay: _overlay(scene, colors),
+          markers: _markers(scene, colors),
           maxPitch: 60,
           gestures: config.interactive
               ? const VmapGestureOptions()
@@ -262,26 +276,6 @@ class _VmapAttribution extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// Punto azul con borde blanco: la ubicación real de la persona (el mismo
-/// aspecto que el marcador del mapa 2D).
-class _UserLocationDot extends StatelessWidget {
-  const _UserLocationDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: mapUserLocationColor,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 3),
-        boxShadow: const [
-          BoxShadow(color: Colors.black38, blurRadius: 5, offset: Offset(0, 1)),
-        ],
-      ),
     );
   }
 }

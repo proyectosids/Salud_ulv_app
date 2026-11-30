@@ -315,11 +315,11 @@ class ExerciseTrackingBloc
 
       await usecase.save();
 
-      if (endLocation != null) {
-        emit(
-          ExerciseSaved(selectedType: _selectedType, endLocation: endLocation),
-        );
-      }
+      // CAMBIO: siempre se avisa del guardado (con o sin GPS): la pantalla de
+      // resumen lo espera para abrir la imagen para compartir.
+      emit(
+        ExerciseSaved(selectedType: _selectedType, endLocation: endLocation),
+      );
       emit(ExerciseInitial(selectedType: _selectedType));
     } on ExerciseValidationException catch (e) {
       emit(ExerciseError(selectedType: _selectedType, message: e.message));

@@ -180,9 +180,10 @@ class IconTextTile extends StatelessWidget {
           ),
 
           decoration: BoxDecoration(
-            color: colors.background,
+            // CAMBIO (toques suaves): fondo pastel en lugar del gris.
+            color: colors.softFill,
             borderRadius: BorderRadius.circular(spacing.radiusMd),
-            border: Border.all(color: colors.border),
+            border: Border.all(color: colors.softBorder),
           ),
 
           child: Row(
@@ -191,7 +192,7 @@ class IconTextTile extends StatelessWidget {
               Icon(
                 icon,
                 size: iconSize ?? context.iconSize.md,
-                color: colors.secondary,
+                color: colors.onSoftFill,
               ),
               SizedBox(width: spacing.sm),
               Text(

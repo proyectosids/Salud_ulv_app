@@ -5,8 +5,8 @@
 //  • Automático: la app la inicia sola al detectar que camina, aun con la app
 //    cerrada, y la pausa / detiene / retoma según el movimiento.
 //
-// Sigue el patrón del selector de "Apariencia" (menú emergente sobre un
-// ListTile) y los widgets del proyecto (CustomDialog, CustomSnackBar).
+// CAMBIO (listado uniforme): la fila es un SettingsTile y el modo se elige en
+// un diálogo (antes un menú emergente).
 //
 // Al elegir "Automático" primero se explica qué hará la app y qué permisos
 // necesita; solo si la persona acepta se piden. Si algún permiso falta, el modo
@@ -19,11 +19,10 @@ import 'package:salud_ulv_app/src/core/models/walk_recording_mode.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_state.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
-import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/popups.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/settings_tiles.dart';
 
 extension WalkRecordingModeLabels on WalkRecordingMode {
   String get label => switch (this) {
@@ -75,57 +74,41 @@ class WalkRecordingModeSection extends StatelessWidget {
         final busy = state is WalkRecordingModeChanging;
         final mode = state.mode;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showTitle) ...[
-              CustomTextWidget(
-                label: 'Ejercicios',
-                fontSize: context.fontsSize.title,
-                textAlign: TextAlign.left,
-              ),
-              SizedBox(height: context.spacing.sm),
-            ],
-            PopupMenuButton<WalkRecordingMode>(
-              tooltip: 'Cambiar el registro de caminatas',
-              enabled: !busy,
-              initialValue: mode,
-              onSelected: (selected) => _onSelected(context, selected),
-              itemBuilder: (context) => [
-                for (final option in WalkRecordingMode.values)
-                  PopupMenuItem(
-                    value: option,
-                    child: Row(
-                      children: [
-                        Icon(option.icon, size: 20),
-                        const SizedBox(width: 12),
-                        Text(option.label),
-                      ],
-                    ),
-                  ),
-              ],
-              child: Semantics(
-                button: true,
-                label: 'Registro de caminatas: ${mode.label}',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(mode.icon, color: context.colors.secondary),
-                  title: const Text('Registro de caminatas'),
-                  subtitle: Text('${mode.label} · ${mode.description}'),
-                  trailing: busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.expand_more_rounded),
-                ),
-              ),
-            ),
-          ],
+        final tile = SettingsTile(
+          icon: mode.icon,
+          title: 'Registro de caminatas',
+          subtitle: mode.label,
+          busy: busy,
+          onTap: () => _chooseMode(context, mode),
         );
+
+        return showTitle
+            ? SettingsGroup(title: 'Ejercicios', children: [tile])
+            : tile;
       },
     );
+  }
+
+  Future<void> _chooseMode(
+    BuildContext context,
+    WalkRecordingMode current,
+  ) async {
+    final selected = await showOptionsDialog<WalkRecordingMode>(
+      context,
+      title: 'Registro de caminatas',
+      selected: current,
+      options: [
+        for (final option in WalkRecordingMode.values)
+          SettingsOption(
+            value: option,
+            label: option.label,
+            description: option.description,
+            icon: option.icon,
+          ),
+      ],
+    );
+    if (selected == null || !context.mounted) return;
+    _onSelected(context, selected);
   }
 
   void _onSelected(BuildContext context, WalkRecordingMode selected) {
@@ -145,7 +128,8 @@ class WalkRecordingModeSection extends StatelessWidget {
       showActions: true,
       okLabel: 'Activar',
       onOkPressed: () => bloc.add(ChangeWalkRecordingModeEvent(selected)),
-      child: CustomTextWidget(label: _automaticExplanation),
+      // Completa: con el límite de 4 líneas no se veían los permisos.
+      child: CustomTextWidget(label: _automaticExplanation, maxLines: null),
     );
   }
 
@@ -164,7 +148,7 @@ class WalkRecordingModeSection extends StatelessWidget {
       okLabel: 'Abrir ajustes',
       cancelLabel: 'Ahora no',
       onOkPressed: () => bloc.add(OpenWalkRecordingSettingsEvent()),
-      child: CustomTextWidget(label: state.message),
+      child: CustomTextWidget(label: state.message, maxLines: null),
     );
   }
 

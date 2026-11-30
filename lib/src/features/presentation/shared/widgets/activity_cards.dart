@@ -51,6 +51,8 @@ class ActivitySectionCard extends StatelessWidget {
             label: title,
             fontSize: context.fontsSize.title,
             fontWeight: FontWeight.w700,
+            // CAMBIO (toques suaves): título con color.
+            color: colors.softTitle,
           ),
           if (subtitle != null)
             CustomTextWidget(

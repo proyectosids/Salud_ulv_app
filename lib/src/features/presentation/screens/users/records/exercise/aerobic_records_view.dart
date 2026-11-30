@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:salud_ulv_app/src/core/models/activity_summary.dart'; // compartir actividad
 import 'package:salud_ulv_app/src/core/models/exercise_samples.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/users/exercise tracking/share_activity_page.dart'; // compartir actividad
 import 'package:salud_ulv_app/src/core/models/exercises.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_bloc/exercise_event.dart';
@@ -23,6 +25,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/exercise_
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/goal_widgets.dart'; // UC-208
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_map_card.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta vista usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 
 // UC-203 · PANTALLA "ACTIVIDAD" DE LAS ACTIVIDADES AERÓBICAS
 //
@@ -48,6 +52,9 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_map
 //
 // CAMBIO (UC-204): botón "Historial completo" ([historyBuilder]) y apertura en
 // un registro concreto ([initialActivityID]), usada al tocar uno del historial.
+//
+// CAMBIO (compartir actividad): botón "Compartir actividad" en la tarjeta
+// "Ruta recorrida".
 class AerobicRecordsView<T extends IAerobics> extends StatefulWidget {
   const AerobicRecordsView({
     super.key,
@@ -164,18 +171,14 @@ class _AerobicRecordsViewState<T extends IAerobics>
                 }
 
                 if (state is ExerciseError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),
             BlocListener<ExerciseGetSamplesBLoc, ExerciseState>(
               listener: (context, state) {
                 if (state is ExerciseError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),
@@ -342,6 +345,40 @@ class _AerobicRecordsViewState<T extends IAerobics>
                     ),
                     (label: 'Tiempo', value: formatDurationLabel(duration)),
                   ],
+                ),
+                // CAMBIO (compartir actividad): imagen con la ruta y datos de
+                // este registro. Aparece cuando ya se leyó su ruta.
+                BlocBuilder<ExerciseGetSamplesBLoc, ExerciseState>(
+                  builder: (context, samplesState) {
+                    if (samplesState is! ExerciseSamplesLoaded) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: EdgeInsets.only(top: spacing.md),
+                      child: SimpleButton(
+                        label: 'Compartir actividad',
+                        fontWeight: FontWeight.w700,
+                        sameColorAsBorder: true,
+                        color: context.colors.secondary,
+                        textColor: context.colors.textAlt,
+                        fullWidth: true,
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ShareActivityPage(
+                              summary: ActivitySummary.fromActivity(
+                                activity,
+                                route: validRoutePoints(
+                                  samplesState.data ??
+                                      const <IActivitySample>[],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

@@ -10,6 +10,10 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.d
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/containers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/listviews.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
+// CAMBIO (UC-209): tarjeta de racha al inicio de la lista.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/streak_widgets.dart';
 
 class MainProgressPage extends StatelessWidget {
   const MainProgressPage({super.key});
@@ -21,6 +25,8 @@ class MainProgressPage extends StatelessWidget {
         centerTitle: true,
         title: CustomTextWidget(label: "Progreso", fontSize: context.fontsSize.headline, fontWeight: .w700,),
         backgroundColor: context.colors.surface,
+        // CAMBIO (toques suaves): línea de color bajo el título.
+        shape: softAppBarLine(context),
       ),
     
       backgroundColor: Colors.transparent,
@@ -35,10 +41,15 @@ class MainProgressPage extends StatelessWidget {
           
     
           widgets: [
+            // UC-209: racha, arriba de las secciones de progreso.
+            const StreakSection.progress(),
+
             GridActionTile(
               // icon: FontAwesomeIcons.personWalking,
               image: Image.asset('assets/images/persons/walk_foot.webp',),
               labelPrefix: 'Caminatas',
+              // CAMBIO (toques suaves): difuminado teñido.
+              overlayColors: _tintedVeil(context, context.colors.primary),
               label: 'Pasos y distancia',
               // gradientColors: [context.colors.low.withAlpha(60), context.colors.primary,],
               // useGradient: true,
@@ -59,6 +70,8 @@ class MainProgressPage extends StatelessWidget {
               // image: Image.asset('assets/images/jogging.png'),
               image: Image.asset('assets/images/persons/running_foot.webp',),
               labelPrefix: 'Running',
+              // CAMBIO (toques suaves): difuminado teñido.
+              overlayColors: _tintedVeil(context, context.colors.onTertiary),
               label: 'Velocidad y ritmo',
               // imageDarkness: 0.1,
               // prefixAtTop: ,
@@ -80,6 +93,8 @@ class MainProgressPage extends StatelessWidget {
             GridActionTile(
               image: Image.asset('assets/images/persons/cycling_person.webp',),
               labelPrefix: 'Ciclismo',
+              // CAMBIO (toques suaves): difuminado teñido.
+              overlayColors: _tintedVeil(context, context.colors.onPrimary),
               label: 'Velocidad, altura y distancia',
               // widthOption: .threeQuarters,
               // gradientColors: [context.colors.low.withAlpha(60), Colors.orange,],
@@ -98,6 +113,8 @@ class MainProgressPage extends StatelessWidget {
             GridActionTile(
               image: Image.asset('assets/images/persons/anthro_person.webp',),
               labelPrefix: 'Antropometría',
+              // CAMBIO (toques suaves): difuminado teñido.
+              overlayColors: _tintedVeil(context, context.colors.primary),
               label: 'Medidas corporales y su progreso',
               // icon: FontAwesomeIcons.personRunning,
               // gradientColors: [Colors.orange.withAlpha(50), Colors.orange.withAlpha(200),],
@@ -129,4 +146,16 @@ class MainProgressPage extends StatelessWidget {
       ),
     );
   }
+}
+
+// CAMBIO (toques suaves): el difuminado de cada foto lleva un color de la
+// paleta. Va sobre textAlt (claro en tema claro, oscuro en tema oscuro) para
+// que el título se siga leyendo.
+List<Color> _tintedVeil(BuildContext context, Color accent) {
+  final light = Theme.of(context).brightness == Brightness.light;
+  final veil = Color.alphaBlend(
+    accent.withValues(alpha: light ? 0.7 : 0.55),
+    context.colors.textAlt,
+  );
+  return [veil.withAlpha(25), veil.withAlpha(150), veil.withAlpha(225)];
 }

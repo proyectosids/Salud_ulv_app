@@ -30,6 +30,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/video_widget.dart';
 import 'package:video_player/video_player.dart';
 
@@ -126,9 +128,7 @@ class _SplashPageState extends State<_SplashPage> {
                   }
 
                   if (state is AuthError) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(state.message)));
+                    CustomSnackBar.showError(context, state.message);
                   }
                 },
               ),

@@ -7,6 +7,9 @@ import 'package:salud_ulv_app/src/features/presentation/shared/helpers/group_for
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_cards.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_metric_chart.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/graphs.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tab_bar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 
 // UC-402 · Sumatoria del grupo: dona con el aporte de la persona y barras del
@@ -17,6 +20,11 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart
 //  • A la derecha, las sumatorias (pasos, distancia, tiempo y calorías) del
 //    grupo y las propias, con ActivityStatsGrid.
 //  • La tarjeta pasa a ser ActivitySectionCard (la misma del resto de la app).
+// CAMBIO (portada y podio): periodo año, y la gráfica del grupo pasa a su
+// propia tarjeta (GroupTrendCard).
+// CAMBIO (gráfica como en Progreso): GroupTrendCard usa CustomDataChart, con
+// barras o líneas y, en caminata, pasos o distancia.
+// CAMBIO (botones más chicos): selectores compactos y total en tamaño título.
 
 String activityTypeLabel(ActivityGroupType type) => switch (type) {
   ActivityGroupType.walk => 'Caminata',
@@ -47,7 +55,11 @@ class GroupProgressCard extends StatelessWidget {
     final group = sumActivity(members, type, period);
     final mine = sumActivity(members.where((member) => member.isMe), type, period);
     final effortByPeriod = progress.effort[type];
-    final effort = period == ProgressPeriod.week ? effortByPeriod?.week : effortByPeriod?.month;
+    final effort = switch (period) {
+      ProgressPeriod.week => effortByPeriod?.week,
+      ProgressPeriod.month => effortByPeriod?.month,
+      ProgressPeriod.year => effortByPeriod?.year,
+    };
     ActivityStat stat(String name, String total, String own) =>
         (label: '$name · tú $own', value: total);
 
@@ -71,14 +83,14 @@ class GroupProgressCard extends StatelessWidget {
     final colors = context.colors;
     final total = groupTotal(members, type, period);
     final mine = myTotal(members, type, period);
-    final bars = progressBars(progress, type, period);
-    final highest = bars.fold<double>(0, (max, bar) => bar.value > max ? bar.value : max);
 
     return ActivitySectionCard(
       title: 'Resumen del grupo',
-      subtitle: period == ProgressPeriod.week
-          ? formatWeekRange(progress.week)
-          : formatMonth(progress.month.start),
+      subtitle: switch (period) {
+        ProgressPeriod.week => formatWeekRange(progress.week),
+        ProgressPeriod.month => formatMonth(progress.month.start),
+        ProgressPeriod.year => 'Año ${progress.year?.start.year ?? progress.month.start.year}',
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -123,53 +135,145 @@ class GroupProgressCard extends StatelessWidget {
                 _LegendItem(color: colors.tertiary, label: 'Resto del grupo: ${_format(total - mine)}'),
               ],
             ),
-            SizedBox(height: context.spacing.lg),
-            SizedBox(
-              height: 140,
-              child: BarChart(
-                BarChartData(
-                  maxY: highest <= 0 ? 1 : highest * 1.15,
-                  borderData: FlBorderData(show: false),
-                  gridData: const FlGridData(show: false),
-                  barTouchData: BarTouchData(
-                    touchTooltipData: BarTouchTooltipData(
-                      getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
-                        _format(rod.toY),
-                        TextStyle(color: colors.textAlt, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                  titlesData: FlTitlesData(
-                    leftTitles: const AxisTitles(),
-                    rightTitles: const AxisTitles(),
-                    topTitles: const AxisTitles(),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        // Sin este alto las letras de los días salen cortadas.
-                        reservedSize: 30,
-                        getTitlesWidget: (value, meta) => SideTitleWidget(
-                          meta: meta,
-                          child: Text(
-                            bars[value.toInt()].label,
-                            style: TextStyle(color: colors.textSecondary),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  barGroups: [
-                    for (var i = 0; i < bars.length; i++)
-                      BarChartGroupData(
-                        x: i,
-                        barRods: [BarChartRodData(toY: bars[i].value, color: colors.tertiary, width: 16)],
-                      ),
-                  ],
-                ),
-              ),
-            ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Total del grupo por día (semana), por bloque de 7 días (mes) o por mes (año),
+/// con el mismo estilo que la tarjeta "Progreso" del historial de actividades:
+/// dato (en caminata), total grande, barras o líneas y la gráfica de la app.
+class GroupTrendCard extends StatefulWidget {
+  const GroupTrendCard({
+    super.key,
+    required this.progress,
+    required this.type,
+    required this.period,
+  });
+
+  final GroupProgress progress;
+  final ActivityGroupType type;
+  final ProgressPeriod period;
+
+  @override
+  State<GroupTrendCard> createState() => _GroupTrendCardState();
+}
+
+class _GroupTrendCardState extends State<GroupTrendCard> {
+  ChartType _chart = ChartType.bar;
+  /// En caminata se puede ver la distancia en lugar de los pasos.
+  bool _distance = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final spacing = context.spacing;
+    final isWalk = widget.type == ActivityGroupType.walk;
+    final steps = isWalk && !_distance;
+    final points = progressBars(
+      widget.progress,
+      widget.type,
+      widget.period,
+      distance: !steps,
+    );
+    final total = points.fold<double>(0, (sum, point) => sum + point.value);
+    // Sin actividad ya lo dice la tarjeta del resumen.
+    if (progressBars(widget.progress, widget.type, widget.period).every((point) => point.value <= 0)) {
+      return const SizedBox.shrink();
+    }
+
+    // La distancia llega en metros y se grafica en kilómetros. Desde 10,000 se
+    // grafica en miles: si no, los números del eje se parten en dos renglones.
+    final unit = steps ? 1.0 : 1 / 1000;
+    final peak = points.fold<double>(0, (max, point) => point.value > max ? point.value : max);
+    final thousands = peak * unit >= 10000;
+    final scale = thousands ? unit / 1000 : unit;
+    String format(double meters) =>
+        steps ? formatSteps(meters.round()) : formatKilometers(meters);
+    final isWeek = widget.period == ProgressPeriod.week;
+    final isYear = widget.period == ProgressPeriod.year;
+    final labels = [
+      for (var i = 0; i < points.length; i++)
+        isWeek
+            ? formatShortWeekday(i + 1)
+            : isYear
+            ? formatShortMonth(i + 1)
+            : points[i].label,
+    ];
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: spacing.md),
+      child: ActivitySectionCard(
+        title: 'Progreso',
+        subtitle:
+            'Total del grupo por ${isWeek ? 'día' : isYear ? 'mes' : 'semana'}'
+            '${thousands ? ', en miles de ${steps ? 'pasos' : 'km'}' : ''}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isWalk) ...[
+              Wrap(
+                spacing: spacing.sm,
+                runSpacing: spacing.sm,
+                children: [
+                  MetricChip(
+                    label: 'Pasos',
+                    icon: Icons.directions_walk,
+                    selected: !_distance,
+                    dense: true,
+                    onTap: () => setState(() => _distance = false),
+                  ),
+                  MetricChip(
+                    label: 'Distancia',
+                    icon: Icons.straighten,
+                    selected: _distance,
+                    dense: true,
+                    onTap: () => setState(() => _distance = true),
+                  ),
+                ],
+              ),
+              SizedBox(height: spacing.sm),
+            ],
+            CustomTextWidget(
+              label: format(total),
+              labelSuffix: 'total',
+              fontSize: context.fontsSize.title,
+              fontWeight: FontWeight.w800,
+            ),
+            SizedBox(height: spacing.sm),
+            CustomTabBar(
+              dense: true,
+              pWidth: 200,
+              initialIndex: _chart == ChartType.bar ? 0 : 1,
+              selectedColor: colors.secondary.withAlpha(36),
+              tabs: [
+                TabItem(label: 'Barras', onTap: () => setState(() => _chart = ChartType.bar)),
+                TabItem(label: 'Líneas', onTap: () => setState(() => _chart = ChartType.line)),
+              ],
+            ),
+            SizedBox(height: spacing.md),
+            CustomDataChart(
+              // La llave reinicia la animación al cambiar de dato o periodo.
+              key: ValueKey((widget.type, widget.period, _chart, _distance)),
+              type: _chart,
+              height: 180,
+              xAxisTitle: '',
+              yAxisTitle: '',
+              maxPoints: points.length,
+              maxLabels: isWeek ? 7 : 6,
+              pointStyle: ChartPointStyle(
+                isCurved: false,
+                showDots: isWeek || isYear,
+                barChartWidth: isYear ? 12 : 18,
+              ),
+              tooltipLabelBuilder: (value, label) => '${format(value / scale)}\n$label',
+              values: [for (final point in points) point.value * scale],
+              times: labels,
+            ),
+          ],
+        ),
       ),
     );
   }

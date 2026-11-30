@@ -22,26 +22,36 @@ class AppTheme {
     contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.textPrimary, fontSize: 14),
   );
 
-  static ThemeData light = ThemeData(
+  // CAMBIO (paletas de color): los temas se arman a partir de la paleta
+  // elegida. [light] y [dark] siguen siendo los de la paleta original.
+  static final ThemeData light = lightFor(AppPalette.original);
+  static final ThemeData dark = darkFor(AppPalette.original);
+
+  static ThemeData lightFor(AppPalette palette) =>
+      _lightTheme(palette.light);
+
+  static ThemeData darkFor(AppPalette palette) => _darkTheme(palette.dark);
+
+  static ThemeData _lightTheme(AppColors colors) => ThemeData(
     useMaterial3: true,
     textTheme: textTheme,
-    dialogTheme: _dialogTheme(AppColors.light),
+    dialogTheme: _dialogTheme(colors),
     brightness: Brightness.light,
-    scaffoldBackgroundColor: AppColors.light.background,
+    scaffoldBackgroundColor: colors.background,
     colorScheme: ColorScheme.light(
-      primary: AppColors.light.primary,
-      onPrimary: AppColors.light.secondary,
-      secondary: AppColors.light.secondary,
-      onSecondary: AppColors.light.onSecondary,
-      tertiary: AppColors.light.tertiary,
-      onTertiary: AppColors.light.onTertiary,
-      surface: AppColors.light.surface,
-      error: AppColors.light.danger,
+      primary: colors.primary,
+      onPrimary: colors.secondary,
+      secondary: colors.secondary,
+      onSecondary: colors.onSecondary,
+      tertiary: colors.tertiary,
+      onTertiary: colors.onTertiary,
+      surface: colors.surface,
+      error: colors.danger,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      focusColor: AppColors.light.primary,
-      fillColor: AppColors.light.surface,
+      focusColor: colors.primary,
+      fillColor: colors.surface,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 16,
         vertical: 14,
@@ -51,8 +61,8 @@ class AppTheme {
         borderSide: BorderSide.none,
       ),
     ),
-    extensions: const [
-      AppColors.light,
+    extensions: [
+      colors,
       AppSpacing.standard,
       AppFonts.standard,
       AppIconSizes.standard,
@@ -60,26 +70,26 @@ class AppTheme {
     ],
   );
 
-  static ThemeData dark = ThemeData(
+  static ThemeData _darkTheme(AppColors colors) => ThemeData(
     useMaterial3: true,
     textTheme: textTheme,
-    dialogTheme: _dialogTheme(AppColors.dark),
+    dialogTheme: _dialogTheme(colors),
     brightness: Brightness.dark,
     scaffoldBackgroundColor: const Color.fromARGB(255, 0, 0, 0),
     colorScheme: ColorScheme.dark(
-      surface: AppColors.dark.surface,
-      primary: AppColors.dark.primary,
-      onPrimary: AppColors.dark.secondary,
-      secondary: AppColors.dark.secondary,
-      onSecondary: AppColors.dark.onSecondary,
-      tertiary: AppColors.dark.tertiary,
-      onTertiary: AppColors.dark.onTertiary,
-      error: AppColors.dark.danger,
+      surface: colors.surface,
+      primary: colors.primary,
+      onPrimary: colors.secondary,
+      secondary: colors.secondary,
+      onSecondary: colors.onSecondary,
+      tertiary: colors.tertiary,
+      onTertiary: colors.onTertiary,
+      error: colors.danger,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      focusColor: AppColors.dark.primary,
-      fillColor: AppColors.dark.surface,
+      focusColor: colors.primary,
+      fillColor: colors.surface,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 16,
         vertical: 14,
@@ -89,8 +99,8 @@ class AppTheme {
         borderSide: BorderSide.none,
       ),
     ),
-    extensions: const [
-      AppColors.dark,
+    extensions: [
+      colors,
       AppSpacing.standard,
       AppFonts.standard,
       AppIconSizes.standard,
@@ -106,9 +116,14 @@ class AppTheme {
 class ThemeController extends ChangeNotifier {
   static const String _preferencesKey = 'theme_mode_v1';
 
+  // CAMBIO (paletas de color): la paleta elegida se guarda aparte del modo.
+  static const String _paletteKey = palettePreferencesKey;
+
   ThemeMode _mode = ThemeMode.system;
+  AppPalette _palette = AppPalette.original;
 
   ThemeMode get mode => _mode;
+  AppPalette get palette => _palette;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -118,6 +133,7 @@ class ThemeController extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    _palette = AppPalette.fromId(prefs.getString(_paletteKey));
 
     notifyListeners();
   }
@@ -130,6 +146,16 @@ class ThemeController extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_preferencesKey, mode.name);
+  }
+
+  Future<void> setPalette(AppPalette palette) async {
+    if (_palette == palette) return;
+
+    _palette = palette;
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_paletteKey, palette.id);
   }
 
   Future<void> toggle() async {

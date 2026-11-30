@@ -6,6 +6,10 @@
 //
 // Mientras se ve, no se puede tocar lo de atrás ni salir con "atrás" (ese botón
 // regresa un paso). Solo se cierra con "Omitir" o "Comenzar".
+//
+// CAMBIOS (ver bienvenida otra vez): nueva función [showOnboardingReplay], que
+// muestra la misma tarjeta encima de la pantalla actual (Perfil) cuando la
+// persona la pide. OnboardingOverlay y la tarjeta no cambiaron.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -72,6 +76,41 @@ class OnboardingOverlay extends StatelessWidget {
       ),
     );
   }
+}
+
+/// CAMBIO (ver bienvenida otra vez): abre la bienvenida desde el primer paso
+/// como una ruta transparente sobre la pantalla actual y la cierra con "Omitir"
+/// o "Comenzar". No usa ni modifica la marca de bienvenida pendiente.
+Future<void> showOnboardingReplay(
+  BuildContext context, {
+  required OnboardingUseCase useCase,
+  List<OnboardingStep> steps = onboardingSteps,
+}) async {
+  if (steps.isEmpty) return;
+
+  // Navegador raíz: también debe tapar una barra de navegación, si la hay.
+  await Navigator.of(context, rootNavigator: true).push<void>(
+    PageRouteBuilder<void>(
+      opaque: false,
+      // Sin transición, como al aparecer tras el registro (además el desenfoque
+      // del cristal no se ve bien dentro de un desvanecido).
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => BlocProvider(
+        create: (_) =>
+            OnboardingBloc(useCase: useCase, stepCount: steps.length)
+              ..add(const ReplayOnboardingEvent()),
+        child: BlocConsumer<OnboardingBloc, OnboardingState>(
+          listener: (context, state) {
+            if (state is OnboardingHidden) Navigator.of(context).pop();
+          },
+          builder: (context, state) => state is OnboardingVisible
+              ? _OnboardingCard(steps: steps, step: state.step)
+              : const SizedBox.shrink(),
+        ),
+      ),
+    ),
+  );
 }
 
 class _OnboardingCard extends StatelessWidget {

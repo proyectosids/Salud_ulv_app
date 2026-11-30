@@ -97,7 +97,9 @@ class GoalProgressBar extends StatelessWidget {
               value: _fraction,
               minHeight: 8,
               color: barColor,
-              backgroundColor: colors.border,
+              // CAMBIO (toques suaves): fondo pastel. Antes era border, que en
+              // oscuro es casi blanco y la barra vacía parecía llena.
+              backgroundColor: colors.softFill,
             ),
           ),
         ],

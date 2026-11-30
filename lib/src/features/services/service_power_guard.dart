@@ -9,6 +9,10 @@
 //  • mantiene el procesador despierto solo mientras dura una actividad;
 //  • lo suelta cuando el servicio queda en reposo.
 //
+// CAMBIO (notificaciones con color): el plugin del servicio no permite dar color
+// a su notificación, así que [showSessionNotification] vuelve a dibujar la misma
+// (mismo identificador) con el color de la paleta.
+//
 // Es "mejor esfuerzo": si el lado nativo no responde (o no es Android) no hace
 // nada y el servicio se comporta como antes.
 
@@ -32,9 +36,26 @@ class ServicePowerGuard {
   Future<void> showQuietNotification({
     required String title,
     required String content,
-  }) => _invoke('showQuietNotification', {'title': title, 'content': content});
+    int? color,
+  }) => _invoke('showQuietNotification', {
+    'title': title,
+    'content': content,
+    'color': color,
+  });
 
-  Future<void> _invoke(String method, [Map<String, String>? arguments]) async {
+  /// Pone color a la notificación fija del servicio. Si falla, queda la del
+  /// plugin, sin color.
+  Future<void> showSessionNotification({
+    required String title,
+    required String content,
+    required int color,
+  }) => _invoke('showSessionNotification', {
+    'title': title,
+    'content': content,
+    'color': color,
+  });
+
+  Future<void> _invoke(String method, [Map<String, Object?>? arguments]) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _channel.invokeMethod<void>(method, arguments);

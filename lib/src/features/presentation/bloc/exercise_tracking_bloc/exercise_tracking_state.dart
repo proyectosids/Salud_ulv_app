@@ -100,8 +100,10 @@ class ExerciseResumed extends ExerciseTrackingState {
 }
 
 class ExerciseSaved extends ExerciseTrackingState {
-  final Coordinates endLocation;
-  const ExerciseSaved({required super.selectedType, required this.endLocation});
+  // CAMBIO: null si la actividad se guardó sin GPS. Antes, sin ubicación, no se
+  // emitía este estado y no había forma de saber que se había guardado.
+  final Coordinates? endLocation;
+  const ExerciseSaved({required super.selectedType, this.endLocation});
 }
 
 class ExerciseDiscarded extends ExerciseTrackingState {

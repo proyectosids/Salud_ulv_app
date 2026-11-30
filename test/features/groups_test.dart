@@ -71,8 +71,11 @@ class _FakeGroups implements IGroupRepo {
     return mine;
   }
 
+  /// null = el árbol de ejemplo.
+  List<IGroup>? tree;
+
   @override
-  Future<List<IGroup>?> getGroupsList(int typeID) async => _tree();
+  Future<List<IGroup>?> getGroupsList(int typeID) async => tree ?? _tree();
 
   @override
   Future<void> joinGroup(String userUUID, int groupID) async {
@@ -356,10 +359,31 @@ void main() {
       expect(find.text('Te uniste a Dirección Campus Virtual'), findsOneWidget);
       expect(find.text('Rectoría · Vicerrectoría Académica'), findsOneWidget);
       expect(find.text('Semana del 16 al 22 de noviembre'), findsOneWidget);
-      expect(find.text('Ana Prueba (tú)'), findsOneWidget);
+      // Ana tiene actividad: sube al podio; Beto queda en la lista sin lugar.
+      expect(find.text('Ana (tú)'), findsOneWidget);
       expect(find.text('2,100 pasos'), findsOneWidget);
+      expect(find.text('Beto Prueba'), findsOneWidget);
       // En caminata la lista muestra los pasos, que definen el orden.
       expect(find.text('Sin registros'), findsOneWidget);
+    });
+
+    testWidgets('un departamento con áreas se abre y permite unirse a él mismo', (tester) async {
+      groups.tree = [
+        ..._tree(),
+        Group(groupID: 5, parentGroupID: 4, name: 'Soporte', levelName: 'Área', isJoinable: true),
+      ];
+      await open(tester);
+      await tap(tester, 'Unirme a mi grupo ULV');
+      await tap(tester, 'Vicerrectoría Académica');
+      // La vicerrectoría solo agrupa: no ofrece unirse a ella.
+      expect(find.textContaining('Unirme a Vicerrectoría'), findsNothing);
+
+      await tap(tester, 'Dirección Campus Virtual');
+      expect(find.text('Soporte'), findsOneWidget);
+      await tap(tester, 'Unirme a Dirección Campus Virtual');
+      await tap(tester, 'Unirme');
+
+      expect(groups.joined, [4]);
     });
 
     testWidgets('"atrás" sube un nivel antes de salir de la selección', (tester) async {
@@ -397,8 +421,8 @@ void main() {
       expect(groups.activityJoins, [1]);
       expect(find.text('Te uniste a Running'), findsOneWidget);
       // Queda en la sección de actividad, con las cifras de esa actividad.
-      expect(find.text('Carla Prueba'), findsOneWidget);
-      // En la fila de Carla y como total del grupo en el resumen.
+      expect(find.text('Carla P.'), findsOneWidget);
+      // En el lugar de Carla en el podio y como total del grupo en el resumen.
       expect(find.text('4.20 km'), findsNWidgets(2));
       expect(find.textContaining('pasos'), findsNothing);
 
@@ -424,7 +448,7 @@ void main() {
       groups.mine = MyGroups(activityGroup: _running);
       await open(tester);
       await tap(tester, 'Actividad');
-      expect(find.text('Carla Prueba'), findsOneWidget);
+      expect(find.text('Carla P.'), findsOneWidget);
 
       groups.mine = MyGroups(
         activityGroup: ActivityGroup(

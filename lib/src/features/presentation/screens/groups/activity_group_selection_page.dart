@@ -12,6 +12,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dar
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_widgets.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
 
 // UC-401 (archivo nuevo): elegir (o cambiar) el grupo de actividad. Al cerrarse
 // devuelve el nombre del grupo elegido, o null.
@@ -87,6 +89,8 @@ class _ActivityGroupSelectionViewState
       appBar: AppBar(
         centerTitle: true,
         backgroundColor: context.colors.surface,
+        // CAMBIO (toques suaves): línea de color bajo el título.
+        shape: softAppBarLine(context),
         title: CustomTextWidget(
           label: 'Grupos de actividad',
           fontSize: context.fontsSize.title,
@@ -142,6 +146,7 @@ class _ActivityGroupSelectionViewState
                       : 'Elige tu actividad',
                   fontSize: context.fontsSize.title,
                   fontWeight: .w700,
+                  color: context.colors.softTitle,
                 ),
                 SizedBox(height: context.spacing.md),
                 for (final group in groups) _buildOption(group),
@@ -161,7 +166,7 @@ class _ActivityGroupSelectionViewState
       key: ValueKey(group.activityGroupID),
       leading: FaIcon(
         activityGroupIcon(group.type),
-        color: context.colors.textPrimary,
+        color: context.colors.onSoftFill,
       ),
       title: group.name,
       subtitle: isCurrent ? 'Tu grupo actual' : group.description,

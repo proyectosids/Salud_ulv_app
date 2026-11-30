@@ -209,6 +209,51 @@ void main() {
       expect(find.text('Omitir'), findsNothing);
     });
 
+    // CAMBIO (ver bienvenida otra vez).
+    testWidgets('se puede volver a ver sin tocar la marca de pendiente', (
+      tester,
+    ) async {
+      // La marca es de otra cuenta: repetirla no debe borrarla.
+      final repo = _MemoryOnboarding('otra@ulv.edu.mx');
+      await tester.pumpWidget(_app(repo));
+      await tester.pumpAndSettle();
+      expect(find.text('Omitir'), findsNothing);
+
+      Future<void> replay() async {
+        showOnboardingReplay(
+          tester.element(find.text('pantalla de atrás')),
+          useCase: _useCase(repo),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(onboardingSteps.first.title), findsOneWidget);
+      }
+
+      await replay();
+      await tester.tap(find.text('Omitir'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassSurface), findsNothing);
+
+      // Otra vez, desde el primer paso, hasta "Comenzar".
+      await replay();
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute(); // "atrás" regresa un paso
+      await tester.pumpAndSettle();
+      expect(find.text(onboardingSteps.first.title), findsOneWidget);
+
+      for (var i = 1; i < onboardingSteps.length; i++) {
+        await tester.tap(find.text('Siguiente'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Comenzar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(GlassSurface), findsNothing);
+      expect(find.text('pantalla de atrás'), findsOneWidget);
+      expect(repo.pending, 'otra@ulv.edu.mx');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('cabe en una pantalla pequeña con letra grande (oscuro)', (
       tester,
     ) async {

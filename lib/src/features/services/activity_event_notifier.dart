@@ -13,6 +13,10 @@
 //  • iOS: no existe notificación fija; los avisos son la única forma de enterarse
 //    de la pausa o del final con la app en segundo plano.
 //
+// CAMBIO (recordatorio y color): la librería se inicializa con la configuración
+// común (local_notifications.dart) para no anular el toque del recordatorio; en
+// Android el aviso lleva el icono y el color de la paleta.
+//
 // Todos comparten un mismo id: cada aviso reemplaza al anterior, de modo que en
 // la pantalla de bloqueo solo queda el estado más reciente.
 
@@ -21,6 +25,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:salud_ulv_app/src/core/models/walk_session.dart';
 import 'package:salud_ulv_app/src/core/repositories/services/activity_event_notifier.dart';
 import 'package:salud_ulv_app/src/features/services/exercise_notification_text.dart';
+import 'package:salud_ulv_app/src/features/services/local_notifications.dart';
+import 'package:salud_ulv_app/src/features/services/notification_theme_color.dart';
 
 class ActivityEventNotifier implements IActivityEventNotifier {
   ActivityEventNotifier({FlutterLocalNotificationsPlugin? plugin})
@@ -40,17 +46,14 @@ class ActivityEventNotifier implements IActivityEventNotifier {
   Future<void> prepare() => _ready ??= _initialize();
 
   Future<void> _initialize() async {
-    await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        // Solo alerta: ni sonido ni globo en el ícono. En iOS esto pide el
-        // permiso de notificaciones la primera vez.
-        iOS: DarwinInitializationSettings(
-          requestSoundPermission: false,
-          requestBadgePermission: false,
-        ),
-      ),
-    );
+    await initializeLocalNotifications(_plugin);
+    // Solo alerta: ni sonido ni globo en el ícono. En iOS esto pide el permiso
+    // de notificaciones la primera vez.
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >()
+        ?.requestPermissions(alert: true);
   }
 
   @override
@@ -73,7 +76,7 @@ class ActivityEventNotifier implements IActivityEventNotifier {
       id: _statusId,
       title: message.title,
       body: message.body,
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
@@ -83,8 +86,10 @@ class ActivityEventNotifier implements IActivityEventNotifier {
           priority: Priority.defaultPriority,
           playSound: false,
           enableVibration: false,
+          icon: notificationSmallIcon,
+          color: await loadNotificationColor(),
         ),
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentSound: false,
           presentBadge: false,

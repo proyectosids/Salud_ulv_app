@@ -14,6 +14,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dar
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_widgets.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
+// CAMBIO (toques suaves de color).
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/soft_accents.dart';
 
 // UC-401 (archivo nuevo): pasos 2 a 5 del caso de uso. La persona recorre el
 // árbol de su ocupación (empleado: vicerrectoría > departamento; estudiante:
@@ -79,11 +81,13 @@ class _GroupSelectionViewState extends State<_GroupSelectionView> {
     return level;
   }
 
+  // CAMBIO (organigrama): un grupo con subáreas se abre aunque también admita
+  // integrantes; la opción de unirse a él aparece dentro.
   void _open(List<IGroup> groups, IGroup group) {
-    if (group.isJoinable ?? false) {
-      _confirmJoin(group);
-    } else if (_childrenOf(groups, group.groupID).isNotEmpty) {
+    if (_childrenOf(groups, group.groupID).isNotEmpty) {
       setState(() => _trail.add(group));
+    } else if (group.isJoinable ?? false) {
+      _confirmJoin(group);
     } else {
       CustomSnackBar.show(
         context,
@@ -122,6 +126,8 @@ class _GroupSelectionViewState extends State<_GroupSelectionView> {
         appBar: AppBar(
           centerTitle: true,
           backgroundColor: context.colors.surface,
+          // CAMBIO (toques suaves): línea de color bajo el título.
+          shape: softAppBarLine(context),
           title: CustomTextWidget(
             label: 'Grupos ULV',
             fontSize: context.fontsSize.title,
@@ -182,6 +188,10 @@ class _GroupSelectionViewState extends State<_GroupSelectionView> {
     }
 
     final joining = context.watch<JoinGroupBloc>().state is GroupLoading;
+    // CAMBIO (organigrama): grupo en el que se entró y que admite integrantes.
+    final current = _trail.isNotEmpty && (_trail.last.isJoinable ?? false)
+        ? _trail.last
+        : null;
 
     return Column(
       children: [
@@ -196,6 +206,7 @@ class _GroupSelectionViewState extends State<_GroupSelectionView> {
                   label: groupLevelTitle(level),
                   fontSize: context.fontsSize.title,
                   fontWeight: .w700,
+                  color: context.colors.softTitle,
                 ),
                 if (_trail.isNotEmpty)
                   CustomTextWidget(
@@ -204,18 +215,34 @@ class _GroupSelectionViewState extends State<_GroupSelectionView> {
                     color: context.colors.textSecondary,
                   ),
                 SizedBox(height: context.spacing.md),
+                // CAMBIO (organigrama): unirse al grupo mismo, no a una subárea.
+                if (current != null)
+                  GroupOptionTile(
+                    key: ValueKey('join-${current.groupID}'),
+                    leading: Icon(
+                      Icons.person_add_alt,
+                      color: context.colors.onSoftFill,
+                    ),
+                    title: 'Unirme a ${current.name ?? ''}',
+                    subtitle: 'Si no perteneces a ninguna de sus áreas',
+                    trailing: Icons.add_circle_outline,
+                    onTap: () => _confirmJoin(current),
+                  ),
                 for (final group in level)
                   GroupOptionTile(
                     key: ValueKey(group.groupID),
                     leading: Icon(
-                      (group.isJoinable ?? false)
+                      _childrenOf(groups, group.groupID).isEmpty
                           ? Icons.groups_outlined
                           : Icons.account_tree_outlined,
-                      color: context.colors.textPrimary,
+                      color: context.colors.onSoftFill,
                     ),
                     title: group.name ?? '',
                     subtitle: group.levelName,
-                    trailing: (group.isJoinable ?? false)
+                    // Con subáreas se abre; sin ellas se une.
+                    trailing:
+                        _childrenOf(groups, group.groupID).isEmpty &&
+                            (group.isJoinable ?? false)
                         ? Icons.add_circle_outline
                         : Icons.chevron_right,
                     onTap: () => _open(groups, group),

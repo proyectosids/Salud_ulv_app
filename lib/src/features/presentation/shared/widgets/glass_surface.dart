@@ -86,9 +86,11 @@ class GlassSurface extends StatelessWidget {
                 ),
               ],
             ),
-            // Borde de luz: sobre cristal claro es blanco; sobre oscuro, tenue.
+            // CAMBIO (toques suaves): borde teñido con la paleta (antes
+            // blanco).
             border: Border.all(
-              color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.6),
+              color: colors.onPrimary.withValues(alpha: isDark ? 0.7 : 0.6),
+              width: 1.2,
             ),
           ),
           child: child,

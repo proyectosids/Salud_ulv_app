@@ -1,6 +1,7 @@
 import 'package:salud_ulv_app/src/core/models/exercise_samples.dart';
 import 'package:salud_ulv_app/src/core/models/exercise_summaries.dart';
 import 'package:salud_ulv_app/src/core/models/exercises.dart';
+import 'package:salud_ulv_app/src/core/models/streak.dart'; // UC-209
 import 'package:salud_ulv_app/src/core/models/walk_session.dart'; // UC-202
 import 'package:salud_ulv_app/src/core/repositories/repos/sensors_repo.dart';
 
@@ -109,6 +110,11 @@ abstract class IGetRecentSamplesUseCase {
 
 abstract class IGetSamplesUseCase {
   Future<List<IActivitySample>?> execute(String activityID);
+}
+
+/// UC-209: racha de días con actividad y resumen de la semana, solo local.
+abstract class IGetStreakUseCase {
+  Future<StreakSummary> execute();
 }
 
 /// Home: la última actividad guardada de cada ejercicio, la más nueva primero.

@@ -141,11 +141,20 @@ void main() {
       });
     }
 
-    test('un Admin sigue entrando como Admin', () async {
-      await loginWith(
-        _jwt(_claims(roles: ['Admin', 'Member'])),
-      ).execute('x', 'y');
-      expect(await roleSeenByHome(), UserRole.admin);
+    // UC-003: modo administrador desactivado en la app. Prueba original:
+    // test('un Admin sigue entrando como Admin', ...) esperaba UserRole.admin.
+    for (final roles in [
+      ['Admin', 'Member'],
+      ['Admin'],
+    ]) {
+      test('un administrador $roles entra como Member', () async {
+        await loginWith(_jwt(_claims(roles: roles))).execute('x', 'y');
+        expect(await roleSeenByHome(), UserRole.member);
+      });
+    }
+
+    test('una sesión ya guardada como "Admin" se abre como Member', () {
+      expect(RoleStrings.admin.toUserRole(), UserRole.member);
     });
 
     test('con roles ajenos más Member entra como Member', () async {

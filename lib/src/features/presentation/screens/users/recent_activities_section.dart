@@ -5,6 +5,10 @@
 // a la más antigua. Los ejercicios sin registros no aparecen. Al tocar una
 // tarjeta se abre la pantalla de progreso de ese ejercicio, que muestra su
 // registro más reciente.
+//
+// CAMBIO (vista vacía): sin actividades se muestra la ilustración empty.svg, el
+// mensaje y el botón "Comenzar actividad" (antes un icono y "Desliza a la
+// derecha").
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,6 +30,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dar
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_cards.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/aerobic_summary_content.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/start_activity_button.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/svg_widget.dart';
 
 /// Anillo de las tarjetas del Home (en la pantalla de progreso mide 150).
 const double recentActivityRingSize = 110;
@@ -162,16 +168,24 @@ class _NoActivities extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // El morado de la ilustración toma el color de la paleta.
+        ExcludeSemantics(
+          child: SvgColorAsset(
+            assetPath: 'assets/images/empty.svg',
+            // Mismo tamaño que en EmptyExercisePage.
+            size: 125,
+            color: context.colors.tertiary,
+          ),
+        ),
+        SizedBox(height: context.spacing.md),
         CustomTextWidget(
-          label: '¿Quieres ver tus actividades recientes?',
+          label: 'Al parecer no hay actividades recientes',
           fontSize: context.fontsSize.body,
           fontWeight: FontWeight.w700,
+          textAlign: TextAlign.center,
         ),
-        SizedBox(height: context.spacing.xl),
-        CustomTextWidget(
-          label: 'Desliza a la derecha para comenzar una actividad',
-          fontSize: context.fontsSize.caption,
-        ),
+        SizedBox(height: context.spacing.lg),
+        const StartActivityButton(),
       ],
     );
   }

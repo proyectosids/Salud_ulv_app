@@ -1,5 +1,7 @@
 // UC-208: sección "Ejercicios" del Perfil (archivo nuevo)
 //
+// CAMBIO (listado uniforme): las filas usan SettingsGroup / SettingsTile.
+//
 // Junta en un solo apartado todo lo del Perfil que se refiere a la actividad
 // física: el registro de caminatas manual / automático (UC-202) y las metas de
 // cada ejercicio (UC-208).
@@ -25,28 +27,20 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/input_fields.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/popups.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/settings_tiles.dart';
 
 class ExerciseSettingsSection extends StatelessWidget {
   const ExerciseSettingsSection({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return const SettingsGroup(
+      title: 'Ejercicios',
       children: [
-        CustomTextWidget(
-          label: 'Ejercicios',
-          fontSize: context.fontsSize.title,
-          textAlign: TextAlign.left,
-        ),
-        SizedBox(height: context.spacing.sm),
-
         // UC-202: registro manual / automático de caminatas.
-        const WalkRecordingModeSection(showTitle: false),
-        SizedBox(height: context.spacing.sm),
-
+        WalkRecordingModeSection(showTitle: false),
         // UC-208: metas de cada ejercicio.
-        const _ExerciseGoalsList(),
+        _ExerciseGoalsList(),
       ],
     );
   }
@@ -77,14 +71,14 @@ class _ExerciseGoalsList extends StatelessWidget {
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: dividedSettings(context, [
             for (final categoryID in ExerciseGoalRules.categories)
               _GoalTile(
                 categoryID: categoryID,
                 goals: state.goals,
                 enabled: !saving,
               ),
-          ],
+          ]),
         );
       },
     );
@@ -114,18 +108,12 @@ class _GoalTile extends StatelessWidget {
     final text = formatGoalTarget(categoryID, target);
     final subtitle = goals.isCustom(categoryID) ? text : '$text · Predeterminada';
 
-    return Semantics(
-      button: true,
-      label: '${goalTitle(categoryID)}: $subtitle',
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        enabled: enabled,
-        leading: Icon(_icon, color: context.colors.secondary),
-        title: Text(goalTitle(categoryID)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.edit_rounded),
-        onTap: () => _openDialog(context, target),
-      ),
+    return SettingsTile(
+      icon: _icon,
+      title: goalTitle(categoryID),
+      subtitle: subtitle,
+      enabled: enabled,
+      onTap: () => _openDialog(context, target),
     );
   }
 
@@ -213,6 +201,7 @@ class _GoalFormState extends State<_GoalForm> {
                 'Cantidad que quieres alcanzar en cada actividad de '
                 '${goalExerciseName(widget.categoryID)}.',
             fontSize: context.fontsSize.caption,
+            maxLines: null,
           ),
           SizedBox(height: spacing.md),
           CustomTextFormField(

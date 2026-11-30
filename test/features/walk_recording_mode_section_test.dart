@@ -11,6 +11,7 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode
 import 'package:salud_ulv_app/src/features/presentation/bloc/walk_recording_mode_bloc/walk_recording_mode_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/walk_recording_mode_section.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/color_palettes.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/settings_tiles.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/icon_sizes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/shadows.dart';
@@ -64,6 +65,10 @@ class _Recorder implements IAutoRecordable {
   }
 }
 
+// CAMBIO (listado uniforme): la fila muestra solo el modo; la descripción está
+// en el diálogo donde se elige.
+Finder _tile(String mode) => find.widgetWithText(SettingsTile, mode);
+
 void main() {
   late _Preferences preferences;
   late _Permissions permissions;
@@ -114,7 +119,7 @@ void main() {
   }
 
   Future<void> chooseMode(WidgetTester tester, String label) async {
-    await tester.tap(find.byType(PopupMenuButton<WalkRecordingMode>));
+    await tester.tap(find.text('Registro de caminatas'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(label).last);
     await tester.pumpAndSettle();
@@ -128,7 +133,7 @@ void main() {
     expect(find.text('Ejercicios'), findsOneWidget);
     expect(find.text('Registro de caminatas'), findsOneWidget);
     expect(
-      find.textContaining('Manual · Tú inicias y terminas'),
+      _tile('Manual'),
       findsOneWidget,
     );
   });
@@ -137,17 +142,17 @@ void main() {
     preferences.mode = WalkRecordingMode.automatic;
 
     await pumpSection(tester);
-    expect(find.textContaining('Automático · Se inicia sola'), findsOneWidget);
+    expect(_tile('Automático'), findsOneWidget);
   });
 
   testWidgets('el menú ofrece Manual y Automático', (tester) async {
     await pumpSection(tester);
 
-    await tester.tap(find.byType(PopupMenuButton<WalkRecordingMode>));
+    await tester.tap(find.text('Registro de caminatas'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Manual'), findsOneWidget);
-    expect(find.text('Automático'), findsOneWidget);
+    expect(find.widgetWithText(OptionTile, 'Manual'), findsOneWidget);
+    expect(find.widgetWithText(OptionTile, 'Automático'), findsOneWidget);
   });
 
   group('elegir Automático', () {
@@ -177,7 +182,7 @@ void main() {
 
       expect(permissions.requests, 0);
       expect(recorder.calls, isEmpty);
-      expect(find.textContaining('Manual · Tú inicias'), findsOneWidget);
+      expect(_tile('Manual'), findsOneWidget);
     });
 
     testWidgets('al aceptar, se pide, se activa y se confirma', (tester) async {
@@ -191,7 +196,7 @@ void main() {
       expect(recorder.calls, [true]);
       expect(find.text('Registro automático activado'), findsOneWidget);
       expect(
-        find.textContaining('Automático · Se inicia sola'),
+        _tile('Automático'),
         findsOneWidget,
       );
     });
@@ -210,7 +215,7 @@ void main() {
       expect(find.text('Falta un permiso'), findsOneWidget);
       expect(find.textContaining('«Siempre»'), findsOneWidget);
       expect(find.text('Abrir ajustes'), findsOneWidget);
-      expect(find.textContaining('Manual · Tú inicias'), findsOneWidget);
+      expect(_tile('Manual'), findsOneWidget);
       expect(recorder.calls, isEmpty);
 
       await tester.tap(find.text('Abrir ajustes'));
@@ -246,6 +251,6 @@ void main() {
     expect(permissions.requests, 0);
     expect(recorder.calls, [false]);
     expect(find.text('Registro manual activado'), findsOneWidget);
-    expect(find.textContaining('Manual · Tú inicias'), findsOneWidget);
+    expect(_tile('Manual'), findsOneWidget);
   });
 }

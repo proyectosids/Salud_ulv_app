@@ -2,6 +2,13 @@
 // MAIN WRAPPER (SOLO LÓGICA)
 // ============================================================
 //
+// CAMBIOS (recordatorio de ejercicio):
+// - MotivationReminderGate mantiene programado el mensaje diario (solo cuentas
+//   de Miembro).
+// - Al tocar la notificación se abre la pestaña Actividades: se cierran las
+//   pantallas que haya encima (salvo con una actividad en curso o en pausa,
+//   para no cerrar su resumen).
+//
 // CAMBIOS (UC-401, grupos):
 // - Nueva cuarta pestaña "Grupos" (MemberGroupPage) en las pestañas del rol
 //   Miembro. Invitado y Administrador no cambian.
@@ -52,6 +59,7 @@
 //   aplica en [_mainWrapperBody].
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // encabezado con degradado
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:salud_ulv_app/src/core/models/roles.dart';
@@ -65,6 +73,12 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_bloc
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_event.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/bottom_bar_bloc/bottom_bar_bloc.dart';
+// Recordatorio de ejercicio.
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_tracking_bloc/exercise_tracking_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_tracking_bloc/exercise_tracking_state.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/motivation_reminder_gate.dart';
+import 'package:salud_ulv_app/src/features/services/local_notifications.dart';
+import 'package:salud_ulv_app/src/features/services/motivation_reminder_factory.dart';
 
 import 'package:salud_ulv_app/src/core/data/source/local/preferences/onboarding_store.dart'; // ONBOARDING
 import 'package:salud_ulv_app/src/core/usecase/onboarding/onboarding_usecase.dart'; // ONBOARDING
@@ -151,20 +165,27 @@ class MainWrapper extends StatelessWidget {
         // CAMBIO (onboarding): la bienvenida va encima de las pantallas y de la
         // barra, solo para el rol Miembro y justo después de registrarse.
         child: BlocBuilder<CheckRoleBLoc, AuthState>(
-          builder: (context, state) => OnboardingOverlay(
-            useCase: OnboardingUseCase(
-              const OnboardingStore(),
-              CurrentUserSession(),
-              UserLocalRepo(),
-            ),
-            enabled:
-                state is CheckAuthenticated && state.role == UserRole.member,
-            child: _MainWrapper(
-              fullNavigationSpace: fullNavigationSpace,
-              initialIndex: initialIndex,
-              transparentNavigation: transparentNavigation,
-              floatingNavigation: floatingNavigation,
-              fadeContentEdge: fadeContentEdge,
+          // CAMBIO (recordatorio de ejercicio): lo programado sigue al rol.
+          builder: (context, state) => MotivationReminderGate(
+            isMember: state is CheckAuthenticated
+                ? state.role == UserRole.member
+                : null,
+            sync: createMotivationReminderUseCase().sync,
+            child: OnboardingOverlay(
+              useCase: OnboardingUseCase(
+                const OnboardingStore(),
+                CurrentUserSession(),
+                UserLocalRepo(),
+              ),
+              enabled:
+                  state is CheckAuthenticated && state.role == UserRole.member,
+              child: _MainWrapper(
+                fullNavigationSpace: fullNavigationSpace,
+                initialIndex: initialIndex,
+                transparentNavigation: transparentNavigation,
+                floatingNavigation: floatingNavigation,
+                fadeContentEdge: fadeContentEdge,
+              ),
             ),
           ),
         ),
@@ -201,17 +222,56 @@ class _MainWrapperState extends State<_MainWrapper> {
   // Se crea cuando ya se conoce el rol (y por tanto el número de pestañas).
   PageController? _pageController;
 
+  // Recordatorio de ejercicio: pestaña Actividades (-1 si el rol no la tiene) y
+  // la ruta de esta pantalla, para cerrar lo que haya encima.
+  int _activityTabIndex = -1;
+  Route<dynamic>? _route;
+
   @override
   void initState() {
     super.initState();
 
     context.read<CheckRoleBLoc>().add(CheckRoleEvent());
+    openActivityRequest.addListener(_openActivityFromNotification);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   @override
   void dispose() {
+    openActivityRequest.removeListener(_openActivityFromNotification);
     _pageController?.dispose();
     super.dispose();
+  }
+
+
+  // ==========================================================
+  // TOQUE EN EL RECORDATORIO DE EJERCICIO
+  // ==========================================================
+
+  void _openActivityFromNotification() {
+    if (!mounted || !openActivityRequest.value) return;
+    final controller = _pageController;
+    // Todavía sin pestañas: se atiende al crearlas (_ensurePageController).
+    if (controller == null || !controller.hasClients) return;
+
+    openActivityRequest.value = false;
+    final index = _activityTabIndex;
+    if (index < 0) return;
+
+    final route = _route;
+    final exercising =
+        context.read<ExerciseTrackingBloc>().state is ActiveExerciseState;
+    if (!exercising && route != null && route.isActive) {
+      Navigator.of(context).popUntil((r) => r == route || r.isFirst);
+    }
+
+    context.read<BottomBarBloc>().add(ChangeSelectedIndex(index));
+    controller.jumpToPage(index);
   }
 
 
@@ -227,7 +287,15 @@ class _MainWrapperState extends State<_MainWrapper> {
     }
 
     final maxIndex = tabCount > 0 ? tabCount - 1 : 0;
-    final safeIndex = widget.initialIndex.clamp(0, maxIndex);
+    var safeIndex = widget.initialIndex.clamp(0, maxIndex);
+
+    // La app se abrió tocando el recordatorio: se empieza en Actividades.
+    if (openActivityRequest.value) {
+      if (_activityTabIndex >= 0) safeIndex = _activityTabIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        openActivityRequest.value = false;
+      });
+    }
 
     final controller = PageController(initialPage: safeIndex);
     _pageController = controller;
@@ -302,6 +370,10 @@ class _MainWrapperState extends State<_MainWrapper> {
 
           final isAdmin = state.role == UserRole.admin;
 
+          _activityTabIndex = tabs.indexWhere(
+            (tab) => tab.page is ExerciseTrackerMainPage,
+          );
+
           final controller = _ensurePageController(tabs.length);
 
           // Pantalla de tracking bloqueada (ver TrackingLockScope): hay una
@@ -321,7 +393,14 @@ class _MainWrapperState extends State<_MainWrapper> {
                   );
                 }
               },
-              child: Scaffold(
+              // CAMBIO (encabezado con degradado): estilo de la barra de
+              // estado según el tema, para que las pestañas sin AppBar no
+              // hereden los iconos claros del encabezado de Inicio.
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: Theme.of(context).brightness == Brightness.dark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark,
+                child: Scaffold(
                 backgroundColor: context.colors.background,
 
                 body: isAdmin
@@ -405,6 +484,7 @@ class _MainWrapperState extends State<_MainWrapper> {
                           ),
                         ],
                       ),
+              ),
               ),
             ),
           );
@@ -551,7 +631,7 @@ List<NavigationEntry> tabsForRole(UserRole role) {
           page: const ExerciseTrackerMainPage(),
           defaultIcon: Icons.play_arrow_outlined,
           filledIcon: Icons.play_arrow,
-          label: 'Actividades',
+          label: 'Actividad',
           placement: NavItemPlacement.center,
         ),
 

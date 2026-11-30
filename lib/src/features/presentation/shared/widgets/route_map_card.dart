@@ -188,8 +188,15 @@ class _FullScreenRouteMapPageState extends State<FullScreenRouteMapPage> {
   void _onMap3DUnavailable(String reason) {
     if (!mounted || !_style.is3D) return;
     // El mapa plano que corresponde: satélite si el 3D era satelital.
+    final failed = _style;
     setState(() => _style = _style.flatFallback);
-    showMap3DUnavailableMessage(context, reason);
+    showMap3DUnavailableMessage(
+      context,
+      reason,
+      onRetry: () {
+        if (mounted) setState(() => _style = failed);
+      },
+    );
   }
 
   @override

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Iconos de notificación: solo se nombran por texto (Dart y plugins), así que
+     la reducción de recursos de la versión final no debe quitarlos. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_salud,@drawable/ic_bg_service_small" />

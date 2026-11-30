@@ -5,35 +5,51 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:salud_ulv_app/src/core/models/map_style.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/themes/color_palettes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/shadows.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/glass_surface.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_offline_notice.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_markers.dart';
 import 'package:salud_ulv_app/src/features/services/map_tile_cache_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // CAMBIO (mapa predeterminado): MapStyle ahora vive en core/models/map_style.dart
 // y se vuelve a exportar aquí para no romper los imports de map.dart.
 export 'package:salud_ulv_app/src/core/models/map_style.dart';
+export 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_offline_notice.dart';
+export 'package:salud_ulv_app/src/features/presentation/shared/widgets/route_markers.dart';
 
 // ─────────────────────────────────────────────────────────
 // Configuración general
 // ─────────────────────────────────────────────────────────
 
 const String _mapUserAgentPackageName = 'com.azaiulv.salud_ulv_app';
-const LatLng _defaultMapCenter = LatLng(23.6345, -102.5528);
+
+/// Lo que muestran los mapas cuando no hay ubicación ni ruta: el campus de la
+/// Universidad Linda Vista (Pueblo Nuevo Solistahuacán, Chiapas).
+const LatLng mapDefaultCenter = LatLng(17.1782, -92.9112);
+
+/// Zoom de [mapDefaultCenter]: se distinguen los edificios del campus.
+const double mapDefaultCenterZoom = 17;
+
 const int mapTilePanBuffer = 0;
 
 // La clave CARTO se carga desde .env.
 // dotenv.load() debe ejecutarse antes de construir la aplicación.
 String get _osmApiKey => dotenv.env['OSM_CARTO_API_KEY'] ?? '';
 
-// CAMBIO (mapas 3D): estos colores estaban escritos dentro de MapWidget; ahora
-// son constantes públicas para que el mapa 3D (map_3d*.dart) dibuje la ruta y
-// la ubicación exactamente igual que el 2D. Los valores no cambiaron.
-const Color mapRouteColor = Colors.blueAccent;
-const Color mapRouteBorderColor = Colors.white;
-const Color mapUserLocationColor = Colors.blue; // el del marcador del plugin
+// CAMBIO (ruta con colores del tema): la ruta ya no tiene un color fijo; sale de
+// la paleta elegida (RoutePalette) según el fondo del mapa. Ver isDarkMap y
+// routeColorsOf (route_markers.dart).
+
+/// true = el estilo es oscuro o de satélite y la ruta usa los tonos claros.
+bool isDarkMap(MapStyle style) =>
+    style == MapStyle.dark ||
+    style == MapStyle.satellite ||
+    style == MapStyle.hybrid ||
+    style.isSatellite3D;
 
 // ─────────────────────────────────────────────────────────
 // Estilos disponibles
@@ -131,6 +147,10 @@ MapTileSource _sourceForStyle(MapStyle style) {
   }
 }
 
+/// CAMBIO (compartir actividad): crédito del proveedor de un estilo, para
+/// escribirlo en la imagen.
+String mapStyleAttribution(MapStyle style) => _sourceForStyle(style).attribution;
+
 // ─────────────────────────────────────────────────────────
 // MapWidget
 //
@@ -183,8 +203,36 @@ class MapWidget extends StatelessWidget {
   /// para que no quede tapada por controles que se dibujan encima del mapa.
   final double attributionBottomPadding;
 
+  /// CAMBIO (compartir actividad): estos cuatro parámetros son OPCIONALES y
+  /// sirven para dibujar el mapa dentro de la imagen que se comparte; sin ellos
+  /// el mapa se comporta igual que antes.
+  /// Encuadre con el que se abre (en lugar de centro y zoom fijos).
+  final CameraFit? initialCameraFit;
+
+  /// false = sin el botón de atribución; quien lo use debe mostrar el crédito
+  /// (ver [mapStyleAttribution]).
+  final bool showAttribution;
+
+  /// Ve cada tesela, para saber cuándo terminó de cargar el mapa.
+  final TileBuilder? tileBuilder;
+
+  /// false = una tesela que falla queda marcada con error en lugar de dibujarse
+  /// transparente.
+  final bool silenceTileErrors;
+
+  /// Solo para pruebas: reemplaza la conexión del aviso de "sin conexión". El
+  /// aviso solo existe con [silenceTileErrors] (quien quiere los errores los
+  /// maneja por su cuenta).
+  @visibleForTesting
+  final TileConnection Function()? createConnection;
+
   const MapWidget({
     super.key,
+    this.initialCameraFit,
+    this.showAttribution = true,
+    this.tileBuilder,
+    this.silenceTileErrors = true,
+    this.createConnection,
     required this.mapController,
     this.startPoint,
     this.endPoint,
@@ -204,19 +252,35 @@ class MapWidget extends StatelessWidget {
     this.attributionBottomPadding = 0,
   });
 
-  Polyline _routePolyline(List<LatLng> points) => Polyline(
+  Polyline _routePolyline(List<LatLng> points, RouteColors colors) => Polyline(
     points: points,
     strokeWidth: 5,
-    color: mapRouteColor,
+    color: colors.line,
     borderStrokeWidth: 2,
-    borderColor: mapRouteBorderColor,
+    borderColor: colors.casing,
   );
 
-  List<Widget> _buildMapLayers() {
+  Marker _routeMarker(LatLng point, RouteMarkerKind kind, RouteColors colors) =>
+      Marker(
+        point: point,
+        width: pointSize + 4,
+        height: pointSize + 4,
+        child: RouteMarker(kind: kind, colors: colors),
+      );
+
+  List<Widget> _buildMapLayers(
+    RouteColors routeColors,
+    TileConnection? connection,
+  ) {
     final MapTileSource source = _sourceForStyle(mapStyle);
 
     final List<Widget> layers = [
-      _CachedNetworkTileLayer(source: source),
+      _CachedNetworkTileLayer(
+        source: source,
+        tileBuilder: tileBuilder,
+        silenceExceptions: silenceTileErrors,
+        connection: connection,
+      ),
     ];
 
     // Etiquetas y límites sobre las imágenes satelitales.
@@ -229,9 +293,12 @@ class MapWidget extends StatelessWidget {
               '{z}/{y}/{x}',
           userAgentPackageName: _mapUserAgentPackageName,
           maxNativeZoom: 19,
+          tileBuilder: tileBuilder,
+          reset: connection?.reset,
           tileProvider: NetworkTileProvider(
+            httpClient: connection?.client,
             cachingProvider: MapTileCacheService.provider,
-            silenceExceptions: true,
+            silenceExceptions: silenceTileErrors,
           ),
         ),
       );
@@ -240,7 +307,9 @@ class MapWidget extends StatelessWidget {
     // Ruta.
     if (routePoints.length > 1) {
       layers.add(
-        PolylineLayer(polylines: [_routePolyline(routePoints)]),
+        PolylineLayer(
+          polylines: [_routePolyline(routePoints, routeColors)],
+        ),
       );
     }
 
@@ -254,42 +323,21 @@ class MapWidget extends StatelessWidget {
           valueListenable: liveSegment,
           builder: (context, segment, _) {
             if (segment.length < 2) return const SizedBox.shrink();
-            return PolylineLayer(polylines: [_routePolyline(segment)]);
+            return PolylineLayer(
+              polylines: [_routePolyline(segment, routeColors)],
+            );
           },
         ),
       );
     }
 
-    // Marcadores de inicio y destino.
-    final List<Marker> markers = [];
-
-    if (startPoint != null) {
-      markers.add(
-        Marker(
-          point: startPoint!,
-          width: pointSize,
-          height: pointSize + 12,
-          child: const RoutePin(
-            icon: Icons.trip_origin,
-            color: Colors.green,
-          ),
-        ),
-      );
-    }
-
-    if (endPoint != null) {
-      markers.add(
-        Marker(
-          point: endPoint!,
-          width: pointSize,
-          height: pointSize + 12,
-          child: const RoutePin(
-            icon: Icons.location_on,
-            color: Colors.red,
-          ),
-        ),
-      );
-    }
+    // Marcadores de inicio y destino; el de destino queda encima.
+    final List<Marker> markers = [
+      if (startPoint != null)
+        _routeMarker(startPoint!, RouteMarkerKind.start, routeColors),
+      if (endPoint != null)
+        _routeMarker(endPoint!, RouteMarkerKind.end, routeColors),
+    ];
 
     if (markers.isNotEmpty) {
       layers.add(MarkerLayer(markers: markers));
@@ -340,6 +388,19 @@ class MapWidget extends StatelessWidget {
       ],
     );
 
+    // Aviso de "sin conexión", encima de la ruta y los marcadores.
+    if (connection != null) {
+      layers.add(
+        MapOfflineNotice(
+          connection: connection,
+          showRetry: interactive,
+          bottomPadding: attributionBottomPadding,
+        ),
+      );
+    }
+
+    if (!showAttribution) return layers;
+
     layers.add(
       attributionBottomPadding > 0
           ? Padding(
@@ -382,14 +443,20 @@ class MapWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     // CAMBIO: se quitó `debugPrint(_osmApiKey)`: imprimía la clave del mapa en
     // cada reconstrucción (ahora el mapa se reconstruye con más frecuencia).
-    final LatLng center =
-        initialCenter ?? startPoint ?? _defaultMapCenter;
+    if (!silenceTileErrors) return _buildMap(context, null);
+
+    return MapConnectionScope(create: createConnection, builder: _buildMap);
+  }
+
+  Widget _buildMap(BuildContext context, TileConnection? connection) {
+    final LatLng? knownCenter = initialCenter ?? startPoint;
 
     return FlutterMap(
       mapController: mapController,
       options: MapOptions(
-        initialCenter: center,
-        initialZoom: 13,
+        initialCenter: knownCenter ?? mapDefaultCenter,
+        initialZoom: knownCenter == null ? mapDefaultCenterZoom : 13,
+        initialCameraFit: initialCameraFit,
         interactionOptions: InteractionOptions(
           flags: interactive
               ? InteractiveFlag.all
@@ -398,7 +465,10 @@ class MapWidget extends StatelessWidget {
         onMapReady: mapReady,
         onPositionChanged: onPositionChanged,
       ),
-      children: _buildMapLayers(),
+      children: _buildMapLayers(
+        routeColorsOf(context, darkMap: isDarkMap(mapStyle)),
+        connection,
+      ),
     );
   }
 }
@@ -409,9 +479,15 @@ class MapWidget extends StatelessWidget {
 
 class _CachedNetworkTileLayer extends StatelessWidget {
   final MapTileSource source;
+  final TileBuilder? tileBuilder;
+  final bool silenceExceptions;
+  final TileConnection? connection;
 
   const _CachedNetworkTileLayer({
     required this.source,
+    this.tileBuilder,
+    this.silenceExceptions = true,
+    this.connection,
   });
 
   @override
@@ -421,44 +497,13 @@ class _CachedNetworkTileLayer extends StatelessWidget {
       userAgentPackageName: _mapUserAgentPackageName,
       maxNativeZoom: source.maxNativeZoom,
       panBuffer: mapTilePanBuffer,
+      tileBuilder: tileBuilder,
+      reset: connection?.reset,
       tileProvider: NetworkTileProvider(
+        httpClient: connection?.client,
         cachingProvider: MapTileCacheService.provider,
-        silenceExceptions: true,
+        silenceExceptions: silenceExceptions,
       ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────
-// Marcador de inicio y destino
-//
-// CAMBIO (mapas 3D): antes era privado (_RoutePin); ahora es público para que
-// el mapa 3D de vmap use los mismos pines. No cambió su aspecto.
-// ─────────────────────────────────────────────────────────
-
-class RoutePin extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-
-  const RoutePin({
-    super.key,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Icon(
-      icon,
-      color: color,
-      size: 30,
-      shadows: const [
-        Shadow(
-          color: Colors.black38,
-          blurRadius: 5,
-          offset: Offset(0, 2),
-        ),
-      ],
     );
   }
 }
@@ -531,12 +576,14 @@ IconData mapStyleIcon(MapStyle style) {
 
 /// Las entradas del menú de estilos: los planos, una línea y los 3D. [selected]
 /// lleva la marca.
+///
+/// CAMBIO (compartir actividad): [styles] permite ofrecer solo algunos.
 List<PopupMenuEntry<MapStyle>> mapStyleMenuEntries(
   BuildContext context,
-  MapStyle selected,
-) {
+  MapStyle selected, {
+  List<MapStyle> styles = MapStyle.values,
+}) {
   final List<PopupMenuEntry<MapStyle>> entries = [];
-  const List<MapStyle> styles = MapStyle.values;
   for (int i = 0; i < styles.length; i++) {
     final MapStyle style = styles[i];
     if (style.is3D && i > 0 && !styles[i - 1].is3D) {
@@ -578,8 +625,13 @@ class MapStyleButton extends StatelessWidget {
   /// Por defecto false: las demás pantallas no cambian.
   final bool glass;
 
+  /// CAMBIO (compartir actividad): estilos que ofrece el menú; por defecto,
+  /// todos.
+  final List<MapStyle> styles;
+
   const MapStyleButton({
     super.key,
+    this.styles = MapStyle.values,
     required this.selectedStyle,
     required this.onStyleChanged,
     this.borderRadius,
@@ -594,13 +646,17 @@ class MapStyleButton extends StatelessWidget {
       onSelected: onStyleChanged,
       // CAMBIO (mapas 3D): una línea separa los mapas planos de los 3D.
       itemBuilder: (BuildContext context) =>
-          mapStyleMenuEntries(context, selectedStyle),
+          mapStyleMenuEntries(context, selectedStyle, styles: styles),
       child: glass && borderRadius != null
           ? GlassSurface(
               radius: borderRadius!.topLeft.x,
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Icon(mapStyleIcon(selectedStyle)),
+                // CAMBIO (toques suaves): icono con color de la paleta.
+                child: Icon(
+                  mapStyleIcon(selectedStyle),
+                  color: context.colors.secondary,
+                ),
               ),
             )
           : Material(
@@ -677,7 +733,14 @@ class MapActionButton extends StatelessWidget {
                 ),
               ),
             )
-          : Icon(icon, color: highlighted ? context.colors.success : null),
+          // CAMBIO (toques suaves): sobre cristal, icono con color de la
+          // paleta.
+          : Icon(
+              icon,
+              color: highlighted
+                  ? context.colors.success
+                  : (glass ? context.colors.secondary : null),
+            ),
     );
 
     return Tooltip(

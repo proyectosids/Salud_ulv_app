@@ -22,6 +22,7 @@ class CustomTabBar extends StatefulWidget {
     this.selectedColor,
     this.pHeight,
     this.pWidth,
+    this.dense = false,
   });
 
   final List<TabItem> tabs;
@@ -31,6 +32,10 @@ class CustomTabBar extends StatefulWidget {
   final Color? selectedColor;
   final double? pHeight;
   final double? pWidth;
+
+  /// CAMBIO (tarjeta de progreso del grupo): versión baja y de letra chica.
+  /// Sin él la barra se ve como antes.
+  final bool dense;
 
   @override
   State<CustomTabBar> createState() => _CustomTabBarState();
@@ -56,9 +61,9 @@ class _CustomTabBarState extends State<CustomTabBar> {
     final spacing = context.spacing;
 
     return Container(
-      constraints: BoxConstraints(minHeight: widget.pHeight ?? 48),
+      constraints: BoxConstraints(minHeight: widget.pHeight ?? (widget.dense ? 32 : 48)),
       width: widget.pWidth ?? double.infinity,
-      padding: EdgeInsets.all(spacing.xs),
+      padding: EdgeInsets.all(widget.dense ? spacing.xxs : spacing.xs),
       decoration: BoxDecoration(
         color: widget.backgroundColor ?? colors.surface,
         borderRadius: BorderRadius.circular(spacing.radiusLg),
@@ -73,7 +78,9 @@ class _CustomTabBarState extends State<CustomTabBar> {
                 onTap: () => _onTabTapped(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: EdgeInsets.symmetric(vertical: spacing.sm),
+                  padding: EdgeInsets.symmetric(
+                    vertical: widget.dense ? spacing.xs : spacing.sm,
+                  ),
                   decoration: BoxDecoration(
                     color: _selectedIndex == i
                         ? (widget.selectedColor ??
@@ -98,7 +105,9 @@ class _CustomTabBarState extends State<CustomTabBar> {
                       Flexible(
                         child: CustomTextWidget(
                           label: widget.tabs[i].label,
-                          fontSize: context.fontsSize.caption,
+                          fontSize: widget.dense
+                              ? context.fontsSize.details
+                              : context.fontsSize.caption,
   
                           color: _selectedIndex == i
                               ? colors.secondary

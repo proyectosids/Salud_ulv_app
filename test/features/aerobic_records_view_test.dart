@@ -170,6 +170,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('"Compartir actividad" abre la imagen de este registro', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(records: [_run('a', newer)], samples: _samples('a')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Compartir actividad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compartir actividad'));
+    // Sin pumpAndSettle: la foto carga con un indicador que no se detiene.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // Abierta desde el progreso: con "atrás", sin "Continuar".
+    expect(find.text('Compartir'), findsOneWidget);
+    expect(find.byTooltip('Descargar'), findsOneWidget);
+    expect(find.text('Continuar'), findsNothing);
+    expect(find.text('Running · 26 Octubre 2026'), findsOneWidget);
+    expect(find.text('3.40 km'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('running ofrece cadencia', (tester) async {
     await tester.pumpWidget(
       _app(records: [_run('a', newer)], samples: _samples('a')),

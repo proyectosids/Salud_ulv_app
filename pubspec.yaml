@@ -56,6 +56,9 @@ dependencies:
   flutter_background_service: ^5.1.0
   permission_handler: ^12.0.3
   flutter_local_notifications: ^22.0.1
+  # Recordatorio de ejercicio: tipo de fecha que pide la librería de
+  # notificaciones para programar (ya venía incluido con ella).
+  timezone: ^0.11.2
   google_fonts: ^8.2.1
   font_awesome_flutter: ^11.0.0
   flutter_map: ^8.3.2
@@ -81,6 +84,10 @@ dependencies:
   native_step_channel:
     path: packages/native_step_channel
   workmanager: ^0.10.10
+  share_plus: ^13.3.1
+  image_picker: ^1.2.4
+  gal: ^3.0.1
+  path_provider: ^2.1.6
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -118,6 +125,9 @@ flutter:
     - assets/logos/
     - assets/images/
     - assets/images/persons/
+    # Fondos predeterminados de la imagen para compartir una actividad. Al
+    # agregar o quitar una foto, actualiza también share_backgrounds.dart.
+    - assets/images/shareAct/
     - assets/videos/splash_video1.mp4
   #   - images/a_dot_ham.jpeg
 

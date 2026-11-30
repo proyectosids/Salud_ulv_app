@@ -344,7 +344,17 @@ class TrackActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final bg = color ?? colors.secondary;
-    final fg = foregroundColor ?? colors.textPrimary;
+    // CAMBIO (paletas de color): sobre el secondary de algunas paletas
+    // textPrimary no se lee.
+    final fg =
+        foregroundColor ??
+        (color == null
+            ? colors.readableOn(
+                bg,
+                preferred: colors.textPrimary,
+                minContrast: 4.5,
+              )
+            : colors.textPrimary);
 
     return SizedBox(
       width: width ?? double.infinity,
@@ -572,6 +582,12 @@ class _TypeItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // CAMBIO (paletas de color): antes onSecondary sobre secondary, casi
+    // ilegible.
+    final selectedForeground = colors.readableOn(
+      colors.secondary,
+      preferred: colors.textAlt,
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -589,7 +605,7 @@ class _TypeItem extends StatelessWidget {
             Icon(
               type.icon,
               size: context.iconSize.md,
-              color: isSelected ? colors.onSecondary : colors.textPrimary,
+              color: isSelected ? selectedForeground : colors.textPrimary,
             ),
             const SizedBox(height: 4),
             Text(
@@ -597,7 +613,7 @@ class _TypeItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: context.fontsSize.details,
                 fontWeight: FontWeight.w600,
-                color: isSelected ? colors.onSecondary : colors.textPrimary,
+                color: isSelected ? selectedForeground : colors.textPrimary,
               ),
             ),
           ],
@@ -847,14 +863,26 @@ class _MetricItem extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          stat.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colors.textSecondary,
-            fontSize: fonts.details,
-            fontWeight: FontWeight.w500,
+        // CAMBIO (toques suaves): icono pequeño junto a la etiqueta. Se
+        // reduce si no cabe en su columna.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(_statIcon(stat.label), size: 13, color: colors.secondary),
+              const SizedBox(width: 3),
+              Text(
+                stat.label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: fonts.details,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
         FittedBox(
@@ -875,6 +903,17 @@ class _MetricItem extends StatelessWidget {
   }
 }
 
+/// Icono de cada métrica de la tarjeta superior.
+IconData _statIcon(String label) => switch (label) {
+  // No el de caminata: ya identifica al tipo de ejercicio.
+  'Pasos' => Icons.stairs_rounded,
+  'Distancia' => Icons.place_outlined,
+  'Calorías' => Icons.local_fire_department_outlined,
+  'Cadencia' => Icons.graphic_eq_rounded,
+  'Ritmo' => Icons.timer_outlined,
+  _ => Icons.speed_rounded,
+};
+
 // ───────── Panel inferior ─────────
 
 /// Menú plegable del ejercicio (solo sin actividad) y panel de controles. Va
@@ -884,7 +923,10 @@ class _MetricItem extends StatelessWidget {
 /// Al tocarlo, las tres opciones se despliegan hacia arriba, sobre el panel;
 /// al elegir una (o tocar fuera) se pliega.
 class TrackingBottomControls extends StatefulWidget {
-  const TrackingBottomControls({super.key});
+  const TrackingBottomControls({super.key, this.onFinish});
+
+  /// Ver [TrackingControlPanel.onFinish].
+  final VoidCallback? onFinish;
 
   @override
   State<TrackingBottomControls> createState() => _TrackingBottomControlsState();
@@ -951,6 +993,7 @@ class _TrackingBottomControlsState extends State<TrackingBottomControls> {
             typeMenuOpen: _menuOpen,
             onToggleTypeMenu: () => _setMenuOpen(!_menuOpen),
             typeMenuRegion: _menuRegion,
+            onFinish: widget.onFinish,
           ),
         ],
       ),
@@ -1062,6 +1105,44 @@ class _ExerciseTypeMenuItem extends StatelessWidget {
   }
 }
 
+/// Descartar borra la actividad: antes se confirmaba deslizando; ahora, con
+/// un aviso de confirmación, para que un toque suelto no la pierda.
+///
+/// CAMBIO: fuera de TrackingControlPanel para que la pantalla de resumen use la
+/// misma confirmación.
+Future<void> confirmDiscardActivity(BuildContext context) async {
+  final bloc = context.read<ExerciseTrackingBloc>();
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('¿Descartar actividad?'),
+      content: const Text(
+        'Se perderá el recorrido y todos los datos de esta actividad.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          // CAMBIO: el color por defecto (primary) casi no se lee.
+          style: TextButton.styleFrom(
+            foregroundColor: dialogContext.colors.textPrimary,
+          ),
+          child: const Text('Cancelar'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          style: TextButton.styleFrom(
+            foregroundColor: dialogContext.colors.danger,
+          ),
+          child: const Text('Descartar'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed == true) bloc.add(DiscardExerciseEvent());
+}
+
 /// Panel de controles: botón central verde; a la izquierda, sin actividad, el
 /// botón del menú de ejercicio y, en pausa, descartar; a la derecha, solo en
 /// pausa, guardar. Los huecos laterales se conservan para que el botón central
@@ -1072,7 +1153,12 @@ class TrackingControlPanel extends StatelessWidget {
     this.typeMenuOpen = false,
     this.onToggleTypeMenu,
     this.typeMenuRegion,
+    this.onFinish,
   });
+
+  /// CAMBIO (resumen antes de guardar): qué hace el botón ✓. La pantalla de
+  /// actividades abre el resumen; sin él, guarda directamente.
+  final VoidCallback? onFinish;
 
   /// Si el menú de ejercicio está desplegado (solo cambia el indicador del
   /// botón).
@@ -1086,41 +1172,6 @@ class TrackingControlPanel extends StatelessWidget {
   final Object? typeMenuRegion;
 
   static const double _sideSize = 56;
-
-  /// Descartar borra la actividad: antes se confirmaba deslizando; ahora, con
-  /// un aviso de confirmación, para que un toque suelto no la pierda.
-  Future<void> _confirmDiscard(BuildContext context) async {
-    final bloc = context.read<ExerciseTrackingBloc>();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Descartar actividad?'),
-        content: const Text(
-          'Se perderá el recorrido y todos los datos de esta actividad.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            // CAMBIO: el color por defecto (primary) casi no se lee.
-            style: TextButton.styleFrom(
-              foregroundColor: dialogContext.colors.textPrimary,
-            ),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: dialogContext.colors.danger,
-            ),
-            child: const Text('Descartar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) bloc.add(DiscardExerciseEvent());
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1153,7 +1204,7 @@ class TrackingControlPanel extends StatelessWidget {
                           icon: Icons.delete_outline_rounded,
                           color: colors.danger,
                           tooltip: 'Descartar actividad',
-                          onPressed: () => _confirmDiscard(context),
+                          onPressed: () => confirmDiscardActivity(context),
                         )
                       : isIdle && toggleTypeMenu != null
                       ? _ExerciseTypeToggleButton(
@@ -1199,7 +1250,8 @@ class TrackingControlPanel extends StatelessWidget {
                           icon: Icons.check_rounded,
                           color: colors.success,
                           tooltip: 'Guardar actividad',
-                          onPressed: () => bloc.add(SaveExerciseEvent()),
+                          onPressed:
+                              onFinish ?? () => bloc.add(SaveExerciseEvent()),
                         )
                       : null,
                 ),
@@ -1247,17 +1299,34 @@ class _MainActionButton extends StatelessWidget {
 
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: colors.secondary,
-        shape: const CircleBorder(),
-        elevation: 4,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: SizedBox(
-            width: _size,
-            height: _size,
-            child: Icon(icon, size: 40, color: colors.textPrimary),
+      // CAMBIO (toques suaves): halo pastel alrededor. Es una sombra, así que
+      // no cambia el tamaño del panel.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: colors.softFill, spreadRadius: 6)],
+        ),
+        child: Material(
+          color: colors.secondary,
+          shape: const CircleBorder(),
+          elevation: 4,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox(
+              width: _size,
+              height: _size,
+              // CAMBIO (paletas de color): icono legible en cualquier paleta.
+              child: Icon(
+                icon,
+                size: 40,
+                color: colors.readableOn(
+                  colors.secondary,
+                  preferred: colors.textPrimary,
+                  minContrast: 4.5,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1272,11 +1341,15 @@ class _SideButtonShell extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     required this.child,
+    this.fill,
   });
 
   final String tooltip;
   final VoidCallback onPressed;
   final Widget child;
+
+  /// CAMBIO (toques suaves): relleno propio; null = cristal.
+  final Color? fill;
 
   @override
   Widget build(BuildContext context) {
@@ -1287,13 +1360,15 @@ class _SideButtonShell extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: colors.surface.withValues(
-          alpha: (kGlassOpacity + 0.2).clamp(0.0, 1.0),
-        ),
+        color:
+            fill ??
+            colors.surface.withValues(
+              alpha: (kGlassOpacity + 0.2).clamp(0.0, 1.0),
+            ),
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(
-            color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.6),
+            color: colors.onPrimary.withValues(alpha: isDark ? 0.7 : 0.6),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1351,17 +1426,18 @@ class _ExerciseTypeToggleButton extends StatelessWidget {
     final button = _SideButtonShell(
       tooltip: 'Elegir ejercicio',
       onPressed: onPressed,
+      fill: colors.softFill,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(type.icon, size: 24, color: colors.textPrimary),
+          Icon(type.icon, size: 24, color: colors.onSoftFill),
           AnimatedRotation(
             turns: open ? 0.5 : 0,
             duration: const Duration(milliseconds: 200),
             child: Icon(
               Icons.keyboard_arrow_up_rounded,
               size: 16,
-              color: colors.textPrimary.withValues(alpha: 0.7),
+              color: colors.onSoftFill.withValues(alpha: 0.7),
             ),
           ),
         ],

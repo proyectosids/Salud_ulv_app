@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:salud_ulv_app/src/core/models/group.dart';
 import 'package:salud_ulv_app/src/core/usecase/group/group_progress.dart';
+import 'package:salud_ulv_app/src/core/repositories/services/group_image_repo.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_cover.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_podium.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_progress_card.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/tab_bar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size.dart';
@@ -130,9 +133,22 @@ class GroupOptionTile extends StatelessWidget {
         tileColor: colors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(context.spacing.radiusMd),
-          side: BorderSide(color: colors.border),
+          // CAMBIO (toques suaves): borde teñido e icono en un círculo.
+          side: BorderSide(color: colors.softBorder),
         ),
-        leading: leading,
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.softFill,
+          ),
+          alignment: Alignment.center,
+          child: IconTheme.merge(
+            data: IconThemeData(color: colors.onSoftFill),
+            child: leading,
+          ),
+        ),
         title: Text(
           title,
           style: TextStyle(
@@ -157,8 +173,8 @@ class GroupOptionTile extends StatelessWidget {
   }
 }
 
-/// UC-402: encabezado del grupo propio, selector de semana o mes (y de
-/// actividad si el grupo muestra varias), sumatoria con gráficas y ranking.
+/// UC-402: portada del grupo, selector de actividad (si el grupo muestra
+/// varias) y de semana, mes o año, sumatoria con gráficas, podio y ranking.
 class GroupRoster extends StatefulWidget {
   const GroupRoster({
     super.key,
@@ -166,12 +182,20 @@ class GroupRoster extends StatefulWidget {
     required this.progress,
     required this.members,
     this.subtitle = '',
+    this.image,
+    this.images,
   });
 
   final String title;
   final String subtitle;
   final GroupProgress? progress;
   final List<GroupParticipant> members;
+  /// UC-403: imagen que le toca al grupo y de dónde se carga.
+  final GroupImageRef? image;
+  final IGroupImageRepo? images;
+
+  /// Cuántos se listan después del podio antes de pedir "Ver todos".
+  static const listPreview = 5;
 
   @override
   State<GroupRoster> createState() => _GroupRosterState();
@@ -180,6 +204,13 @@ class GroupRoster extends StatefulWidget {
 class _GroupRosterState extends State<GroupRoster> {
   ProgressPeriod _period = ProgressPeriod.week;
   int _type = 0;
+  bool _showAll = false;
+
+  // Otro periodo o actividad: la lista vuelve a mostrarse recortada.
+  void _choose(VoidCallback change) => setState(() {
+    change();
+    _showAll = false;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -188,61 +219,104 @@ class _GroupRosterState extends State<GroupRoster> {
     final types = progress?.types ?? const <ActivityGroupType>[];
     final type = types.isEmpty ? null : types[_type.clamp(0, types.length - 1)];
 
-    // CAMBIO (rediseño): las tarjetas son ActivitySectionCard; las fechas del
-    // periodo pasan a la tarjeta del resumen.
+    // El año solo se ofrece si la API ya lo envía.
+    final periods = [
+      (ProgressPeriod.week, 'Semana'),
+      (ProgressPeriod.month, 'Mes'),
+      if (progress?.year != null) (ProgressPeriod.year, 'Año'),
+    ];
+    final period = periods.any((item) => item.$1 == _period) ? _period : ProgressPeriod.week;
+    final ranking = rankMembers(widget.members, type ?? ActivityGroupType.walk, period);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ActivitySectionCard(
+        GroupCover(
           title: widget.title,
-          subtitle: widget.subtitle.isEmpty ? null : widget.subtitle,
-          child: CustomTextWidget(
-            label: 'Las actividades se envían al abrir la app y a las 12 am.',
-            fontSize: context.fontsSize.details,
-            color: secondary,
-          ),
+          subtitle: widget.subtitle,
+          memberCount: widget.members.length,
+          image: widget.image,
+          images: widget.images,
+        ),
+        SizedBox(height: context.spacing.sm),
+        CustomTextWidget(
+          label: 'Las actividades se envían al abrir la app y a las 12 am.',
+          fontSize: context.fontsSize.details,
+          color: secondary,
         ),
         SizedBox(height: context.spacing.md),
         if (progress != null && type != null) ...[
-          CustomTabBar(
-            initialIndex: _period.index,
-            tabs: [
-              TabItem(label: 'Semana', onTap: () => setState(() => _period = ProgressPeriod.week)),
-              TabItem(label: 'Mes', onTap: () => setState(() => _period = ProgressPeriod.month)),
-            ],
-          ),
           if (types.length > 1) ...[
-            SizedBox(height: context.spacing.sm),
             CustomTabBar(
               initialIndex: _type,
               tabs: [
                 for (var i = 0; i < types.length; i++)
-                  TabItem(label: activityTypeLabel(types[i]), onTap: () => setState(() => _type = i)),
+                  TabItem(label: activityTypeLabel(types[i]), onTap: () => _choose(() => _type = i)),
               ],
             ),
+            SizedBox(height: context.spacing.sm),
           ],
+          CustomTabBar(
+            initialIndex: period.index,
+            tabs: [
+              for (final (value, label) in periods)
+                TabItem(label: label, onTap: () => _choose(() => _period = value)),
+            ],
+          ),
           SizedBox(height: context.spacing.md),
           GroupProgressCard(
             progress: progress,
             members: widget.members,
             type: type,
-            period: _period,
+            period: period,
           ),
           SizedBox(height: context.spacing.md),
+          GroupTrendCard(progress: progress, type: type, period: period),
         ],
-        ActivitySectionCard(
-          title: 'Integrantes (${widget.members.length})',
-          // Material propio: los ListTile pintan su toque sobre él.
-          child: Material(
-            type: MaterialType.transparency,
-            child: MembersList(
-              ranking: rankMembers(widget.members, type ?? ActivityGroupType.walk, _period),
-            ),
-          ),
-        ),
-        SizedBox(height: context.spacing.md),
+        ..._buildRanking(ranking),
       ],
     );
+  }
+
+  // Podio de los tres primeros y, debajo, los demás. La fila propia siempre se
+  // ve, aunque la lista esté recortada.
+  List<Widget> _buildRanking(List<RankedMember> ranking) {
+    final podium = podiumOf(ranking);
+    final rest = [
+      for (var i = podium.length; i < ranking.length; i++) (place: i + 1, entry: ranking[i]),
+    ];
+    final preview = rest.take(GroupRoster.listPreview).toList();
+    final visible = _showAll
+        ? rest
+        : [...preview, ...rest.skip(preview.length).where((row) => row.entry.member.isMe)];
+    final hidden = rest.length > visible.length;
+
+    return [
+      ActivitySectionCard(
+        title: 'Top 3',
+        child: GroupPodium(podium: podium),
+      ),
+      SizedBox(height: context.spacing.md),
+      ActivitySectionCard(
+        title: 'Integrantes (${widget.members.length})',
+        // Material propio: los ListTile pintan su toque sobre él.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: [
+              if (rest.isNotEmpty) MembersList(rows: visible),
+              if (hidden || (_showAll && rest.length > GroupRoster.listPreview))
+                TextButton(
+                  onPressed: () => setState(() => _showAll = !_showAll),
+                  style: TextButton.styleFrom(foregroundColor: context.colors.softTitle),
+                  child: Text(_showAll ? 'Ver menos' : 'Ver todos'),
+                ),
+            ],
+          ),
+        ),
+      ),
+      SizedBox(height: context.spacing.md),
+    ];
   }
 }

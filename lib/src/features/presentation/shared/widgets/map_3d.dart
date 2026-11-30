@@ -43,8 +43,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart'
     show LocationMarkerDataStreamFactory, LocationMarkerPosition;
 import 'package:latlong2/latlong.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/map_error_handling.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map.dart'
-    show MapStyle;
+    show
+        mapDefaultCenter, MapStyle;
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_backend.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_maplibre.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/map_3d_vmap.dart';
@@ -66,16 +68,22 @@ Map3DEngine map3DEngineFor(MapStyle style) =>
     ? Map3DEngine.maplibre
     : Map3DEngine.vmap;
 
-// Mismo centro por defecto que el mapa 2D (México), por si no llega ningún
-// punto.
-const LatLng _fallbackCenter = LatLng(23.6345, -102.5528);
-
 /// Aviso estándar cuando un motor 3D no está disponible y se vuelve al mapa
-/// normal.
-void showMap3DUnavailableMessage(BuildContext context, String reason) {
+/// normal. Con [onRetry] ofrece volver a intentar el 3D.
+void showMap3DUnavailableMessage(
+  BuildContext context,
+  String reason, {
+  VoidCallback? onRetry,
+}) {
   CustomSnackBar.show(
     context,
     message: '$reason Se volvió al mapa plano.',
+    duration: Duration(seconds: onRetry == null ? 4 : 8),
+    action: onRetry == null
+        ? null
+        : SnackBarAction(label: 'Reintentar', onPressed: onRetry),
+    // No se queda fijo: taparía los controles de la actividad.
+    persist: false,
   );
 }
 
@@ -124,6 +132,8 @@ class Map3DWidget extends StatefulWidget {
     this.onUnavailable,
     this.attributionBottomPadding = 0,
     this.backendFactory,
+    this.watchConnection = true,
+    this.connectionCheck,
   });
 
   /// Estilo del listado de mapas; debe ser uno 3D (`style.is3D`).
@@ -187,6 +197,14 @@ class Map3DWidget extends StatefulWidget {
   @visibleForTesting
   final Map3DBackendFactory? backendFactory;
 
+  /// false = los fallos de descarga no cuentan (se está usando un mapa
+  /// guardado sin conexión).
+  final bool watchConnection;
+
+  /// Solo para pruebas: reemplaza la comprobación del servidor de mapas.
+  @visibleForTesting
+  final Future<bool> Function()? connectionCheck;
+
   @override
   State<Map3DWidget> createState() => _Map3DWidgetState();
 }
@@ -197,6 +215,12 @@ class _Map3DWidgetState extends State<Map3DWidget>
   StreamSubscription<LocationMarkerPosition?>? _positionSubscription;
   StreamSubscription<double?>? _alignSubscription;
   Timer? _loadTimeout;
+
+  // Pérdida de conexión con el mapa ya cargado: se vuelve al plano.
+  late final MapConnectionMonitor _connection = MapConnectionMonitor(
+    onLost: () => _fail('Se perdió la conexión con el mapa 3D.'),
+    isReachable: widget.connectionCheck,
+  );
 
   LatLng? _user;
   bool _ready = false;
@@ -230,7 +254,7 @@ class _Map3DWidgetState extends State<Map3DWidget>
           widget.startPoint ??
           (widget.routePoints.isNotEmpty
               ? widget.routePoints.first
-              : _fallbackCenter),
+              : mapDefaultCenter),
       zoom: widget.initialZoom,
       pitch:
           widget.initialPitch ??
@@ -239,7 +263,11 @@ class _Map3DWidgetState extends State<Map3DWidget>
       // El relieve y las imágenes de satélite los decide el estilo elegido.
       terrain: widget.style.hasTerrain,
       satellite: widget.style.isSatellite3D,
-      events: Map3DBackendEvents(onReady: _onBackendReady, onFailed: _fail),
+      events: Map3DBackendEvents(
+        onReady: _onBackendReady,
+        onFailed: _fail,
+        onResourceError: _onResourceError,
+      ),
     );
 
     final factory = widget.backendFactory;
@@ -292,6 +320,11 @@ class _Map3DWidgetState extends State<Map3DWidget>
       debugPrint('Map3D: no disponible ($reason)');
       widget.onUnavailable?.call(reason);
     });
+  }
+
+  void _onResourceError() {
+    if (!mounted || !widget.watchConnection) return;
+    unawaited(_connection.reportError());
   }
 
   // ───────── ubicación real ─────────
@@ -413,6 +446,7 @@ class _Map3DWidgetState extends State<Map3DWidget>
   @override
   void dispose() {
     _loadTimeout?.cancel();
+    _connection.dispose();
     _positionSubscription?.cancel();
     _alignSubscription?.cancel();
     widget.liveSegment?.removeListener(_onLiveSegmentChanged);

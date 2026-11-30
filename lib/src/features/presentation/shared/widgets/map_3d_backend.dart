@@ -13,7 +13,7 @@
 //  • Los zoom que entran y salen de este archivo usan la escala de flutter_map
 //    (teselas de 256 px). vmap usa 512 px, por eso resta 1; maplibre ya usa 256.
 //  • Las coordenadas son LatLng de latlong2, como en el resto de la app.
-//  • La ruta se dibuja como en el 2D: línea azul con borde blanco.
+//  • La ruta se dibuja como en el 2D: con los colores de la paleta elegida.
 
 import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
@@ -71,13 +71,21 @@ class Map3DScene {
 
 /// Avisos de un motor hacia [Map3DWidget].
 class Map3DBackendEvents {
-  const Map3DBackendEvents({required this.onReady, required this.onFailed});
+  const Map3DBackendEvents({
+    required this.onReady,
+    required this.onFailed,
+    this.onResourceError,
+  });
 
   /// El estilo cargó y el mapa ya se ve.
   final VoidCallback onReady;
 
   /// El motor no puede dibujar el mapa; [reason] es un texto para la persona.
   final void Function(String reason) onFailed;
+
+  /// No se pudo descargar algo suelto (tesela, textos, iconos). No es motivo
+  /// por sí solo para dejar el mapa.
+  final VoidCallback? onResourceError;
 }
 
 /// Datos con los que se crea un motor.

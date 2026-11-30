@@ -46,11 +46,13 @@ class SessionFromToken {
 
     // Roles: solo los que la app conoce. Primero Admin, si no Member. Una cuenta
     // sin roles (o con roles ajenos) entra como Member en lugar de quedarse fuera.
+    // UC-003: modo administrador desactivado en la app; la línea de Admin quedó
+    // comentada y quien es administrador entra como Member.
     final received = (data['roles'] is List)
         ? (data['roles'] as List).whereType<String>().toList()
         : <String>[];
     final roles = <String>[
-      if (received.contains(RoleStrings.admin)) RoleStrings.admin,
+      // if (received.contains(RoleStrings.admin)) RoleStrings.admin,
       if (received.contains(RoleStrings.member)) RoleStrings.member,
     ];
     if (roles.isEmpty) roles.add(RoleStrings.member);

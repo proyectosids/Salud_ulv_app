@@ -32,6 +32,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/widgets/anthro_ra
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/containers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/data_tiles.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 
 // CAMBIO (UC-304): botón "Historial completo" y apertura en un registro
 // concreto ([initialRecordID]), usada al tocar uno del historial.
@@ -238,18 +240,14 @@ class _AnthroRecordsPageState extends State<_AnthroRecordsPage> {
             BlocListener<GetAnthroAllBloc, AnthroState>(
               listener: (context, state) {
                 if (state is AnthroError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),
             BlocListener<GetAnthroByFieldBloc, AnthroState>(
               listener: (context, state) {
                 if (state is AnthroError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  CustomSnackBar.showError(context, state.message);
                 }
               },
             ),

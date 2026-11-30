@@ -2,6 +2,10 @@
 //
 // Controla si la bienvenida se ve y en qué paso va. Un fallo al leer o borrar
 // la marca nunca debe estorbar el uso de la app.
+//
+// CAMBIOS (ver bienvenida otra vez): nuevo [ReplayOnboardingEvent], que la
+// muestra desde el primer paso; al cerrarla en ese modo no se borra la marca de
+// pendiente (puede ser de otra cuenta creada en este teléfono).
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,6 +17,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
   OnboardingBloc({required this.useCase, required this.stepCount})
     : super(const OnboardingHidden()) {
     on<LoadOnboardingEvent>(_onLoad);
+    on<ReplayOnboardingEvent>(_onReplay); // CAMBIO (ver bienvenida otra vez)
     on<NextOnboardingStepEvent>(_onNext);
     on<PreviousOnboardingStepEvent>(_onPrevious);
     on<FinishOnboardingEvent>((event, emit) => _finish(emit));
@@ -20,6 +25,18 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
 
   final OnboardingUseCase useCase;
   final int stepCount;
+
+  // CAMBIO (ver bienvenida otra vez): true si la pidió la persona.
+  bool _isReplay = false;
+
+  void _onReplay(
+    ReplayOnboardingEvent event,
+    Emitter<OnboardingState> emit,
+  ) {
+    if (stepCount <= 0) return;
+    _isReplay = true;
+    emit(const OnboardingVisible(step: 0));
+  }
 
   Future<void> _onLoad(
     LoadOnboardingEvent event,
@@ -62,6 +79,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState> {
 
     // Primero se oculta: la persona no espera a que se guarde.
     emit(const OnboardingHidden());
+    if (_isReplay) return; // CAMBIO (ver bienvenida otra vez): nada que guardar.
     try {
       await useCase.complete();
     } catch (error) {

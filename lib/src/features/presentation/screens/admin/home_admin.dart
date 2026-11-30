@@ -5,6 +5,8 @@ import 'package:salud_ulv_app/src/core/data/source/token/token_storage.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_bloc.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/auth_bloc/auth_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 
 // import 'package:salud_ulv_app/src/features/presentation/screens/records/get_exercise_admin_page.dart';
 
@@ -41,9 +43,7 @@ class _AdminHomePageState extends State<_AdminHomePage> {
           Navigator.pushReplacementNamed(context, '/splash');
         }
         if (state is AuthError) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(state.message)));
+          CustomSnackBar.showError(context, state.message);
         }
       },
       child: Scaffold(

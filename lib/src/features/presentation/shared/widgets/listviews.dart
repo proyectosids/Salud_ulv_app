@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:salud_ulv_app/src/core/models/group.dart'; // UC-401
 import 'package:salud_ulv_app/src/core/usecase/group/group_progress.dart'; // UC-402
-import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart'; // UC-401
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_cover.dart'; // UC-402 (podio)
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/group_formatters.dart'; // UC-401
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart'; // UC-401
 
@@ -237,10 +236,12 @@ class CustomListView extends StatelessWidget {
 
 // UC-402: ranking del grupo en la actividad y el periodo elegidos. De cada
 // compañero solo el nombre y sus cifras; la lista la desplaza la pantalla.
+// CAMBIO (podio): recibe los lugares ya calculados (la lista empieza después
+// del podio), muestra iniciales y resalta la fila propia.
 class MembersList extends StatelessWidget {
-  final List<RankedMember> ranking;
+  final List<({int place, RankedMember entry})> rows;
 
-  const MembersList({super.key, required this.ranking});
+  const MembersList({super.key, required this.rows});
 
   @override
   Widget build(BuildContext context) {
@@ -248,22 +249,44 @@ class MembersList extends StatelessWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.symmetric(vertical: context.spacing.sm),
-      itemCount: ranking.length,
+      itemCount: rows.length,
       itemBuilder: (context, index) {
-        final entry = ranking[index];
+        final (:place, :entry) = rows[index];
         final member = entry.member;
 
         return ListTile(
+          selected: member.isMe,
+          selectedTileColor: context.colors.softFill,
+          selectedColor: context.colors.textPrimary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(context.spacing.radiusMd),
+          ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 8,
             vertical: 4,
           ),
 
           // Quien no tiene registros no ocupa posición.
-          leading: CircleAvatar(
-            child: entry.activity == null
-                ? const Icon(Icons.person)
-                : Text('${index + 1}'),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 24,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    entry.activity == null ? '–' : '$place',
+                    style: TextStyle(color: context.colors.textSecondary),
+                  ),
+                ),
+              ),
+              SizedBox(width: context.spacing.xs),
+              InitialsAvatar(
+                text: initialsOf(member),
+                size: 36,
+                fill: member.isMe ? context.colors.surface : null,
+              ),
+            ],
           ),
 
           title: Text(
@@ -294,9 +317,7 @@ class _MemberFigure extends StatelessWidget {
 
     // Se muestra lo que define el orden: pasos en caminata, km en lo demás.
     return Text(
-      entry.type == ActivityGroupType.walk
-          ? formatSteps(activity.steps ?? 0)
-          : formatKilometers(activity.distanceMeters),
+      formatActivityFigure(entry.type, activity),
       style: TextStyle(color: context.colors.textPrimary, fontWeight: FontWeight.w700),
     );
   }

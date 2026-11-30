@@ -363,9 +363,12 @@ class _NavItem extends StatelessWidget {
             vertical: 8,
           ),
           decoration: BoxDecoration(
+            // CAMBIO (paletas de color): la cápsula toma el primary de la
+            // paleta (antes un gris suave). Sin seleccionar es el mismo color
+            // transparente, para que la animación no pase por gris.
             color: isSelected
-                ? selectedForeground.withValues(alpha: 0.05)
-                : Colors.transparent,
+                ? context.colors.primary
+                : context.colors.primary.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
@@ -550,7 +553,11 @@ class MainNavBar extends StatelessWidget {
     // COLORES DE LA BARRA: se cambian AQUÍ, una sola vez.
     // ------------------------------------------------------------
     final Color navColor = colors.surface; // fondo de la barra
-    final Color selectedColor = colors.textPrimary; // pestaña seleccionada
+    // CAMBIO (paletas de color): icono y texto sobre la cápsula primary. En
+    // claro, el tono profundo de la paleta; en oscuro, el texto principal.
+    final Color selectedColor = Theme.of(context).brightness == Brightness.dark
+        ? colors.textPrimary
+        : colors.onSecondary; // pestaña seleccionada
     final Color unselectedColor = colors.textSecondary; // no seleccionadas
 
     Widget bar = Container(
@@ -627,7 +634,7 @@ class MainSideNavBar extends StatelessWidget {
   final Widget? header;
   final Widget? footer;
 
-  List<Widget> _group(NavItemPlacement placement) {
+  List<Widget> _group(NavItemPlacement placement, Color unselectedColor) {
     final items = <Widget>[];
 
     for (int i = 0; i < entries.length; i++) {
@@ -642,6 +649,7 @@ class MainSideNavBar extends StatelessWidget {
           selectedIndex: selectedIndex,
           onSelected: onSelected,
           vertical: true,
+          unselectedColor: unselectedColor,
         ),
       );
     }
@@ -653,9 +661,16 @@ class MainSideNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final full = fullSpace;
 
-    final startItems = _group(NavItemPlacement.start);
-    final centerItems = _group(NavItemPlacement.center);
-    final endItems = _group(NavItemPlacement.end);
+    // CAMBIO (paletas de color): las pestañas sin seleccionar van sobre
+    // tertiary, que es claro u oscuro según la paleta.
+    final unselected = context.colors.readableOn(
+      context.colors.tertiary,
+      preferred: context.colors.textSecondary,
+    );
+
+    final startItems = _group(NavItemPlacement.start, unselected);
+    final centerItems = _group(NavItemPlacement.center, unselected);
+    final endItems = _group(NavItemPlacement.end, unselected);
 
     return SafeArea(
       top: true,

@@ -9,6 +9,16 @@
 //
 // CAMBIO (actividad reciente): "Caminata reciente" (pasos, mapa y gráfica) se
 // reemplazó por RecentActivitiesSection (recent_activities_section.dart).
+//
+// CAMBIO (encabezado con degradado): el saludo y el avatar pasaron a
+// _HomeHeader, sobre BrandHeader (degradado de la paleta y logo en blanco). El
+// encabezado queda fijo y cubre la barra de estado; debajo se desplaza el resto.
+//
+// CAMBIO (foto de perfil): el avatar del encabezado muestra la foto que la
+// persona eligió en Perfil; sin foto, las iniciales como antes.
+//
+// CAMBIO (UC-209, racha): sobre la actividad reciente va la tarjeta de racha y
+// resumen de la semana (StreakSection.week); no aparece sin actividades.
 
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/cycling_repo.dart';
 import 'package:salud_ulv_app/src/core/data/source/local/sqflite/running_repo.dart';
@@ -48,8 +58,14 @@ import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profil
 import 'package:salud_ulv_app/src/features/presentation/bloc/profile_bloc/profile_state.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/users/records/anthropometrics/register_anthro_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/screens/profile/profile_page.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_bloc.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_event.dart';
+import 'package:salud_ulv_app/src/features/presentation/bloc/profile_photo_bloc/profile_photo_state.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/profile_avatar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/brand_header.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/streak_widgets.dart';
 // UC-202 · Fase 2: progreso de hoy con el registro automático activado
 import 'package:salud_ulv_app/src/core/data/source/local/preferences/exercise_preferences_store.dart';
 import 'package:salud_ulv_app/src/core/repositories/use-cases/excercise_usecases.dart';
@@ -159,6 +175,8 @@ class _MemberHomePageState extends State<_MemberHomePage> {
     _loadRecentActivities();
     // La meta del anillo de cada tarjeta (por si cambió la cuenta).
     context.read<ExerciseGoalsBloc>().add(const LoadExerciseGoalsEvent());
+    // Foto de perfil del avatar del encabezado.
+    context.read<ProfilePhotoBloc>().add(const LoadProfilePhotosEvent());
 
     context.read<GetAnthroRecentBloc>().add(AnthroGetRecentEvent());
   }
@@ -175,9 +193,10 @@ class _MemberHomePageState extends State<_MemberHomePage> {
       backgroundColor: Colors.transparent,
     
       body: SafeArea(
-        top: true,
+        // El encabezado cubre la barra de estado.
+        top: false,
         bottom: true,
-    
+
         child: MultiBlocListener(
           listeners: [
             BlocListener<ExerciseGetRecentActivitiesBloc, ExerciseState>(
@@ -213,77 +232,28 @@ class _MemberHomePageState extends State<_MemberHomePage> {
             // notificación, con la fecha de inicio y fin de los registros.
           ],
     
-          child: SingleChildScrollView(
+          child: Column(
+            children: [
+              const _HomeHeader(),
+              Expanded(
+                child: SingleChildScrollView(
             child: Padding(
               padding: EdgeInsets.all(context.spacing.md),
-    
-              child: Column(
+
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
                 // mainAxisAlignment: .center,
                 // crossAxisAlignment: .stretch,
                 children: [
-                  BlocBuilder<GetUserNameBloc, ProfileState>(
-                    builder: (context, state) {
-                      if (state is UserNameLoaded) {
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // CAMBIO: saludo con frase de bienvenida debajo.
-                            // Expanded para que la frase baje de línea sin
-                            // empujar el avatar.
-                            Expanded(
-                              child: HomeGreeting(
-                                firstName: state.name[0],
-                                message: sessionWelcomeMessage,
-                              ),
-                            ),
-                            SizedBox(width: context.spacing.md),
-
-                            GestureDetector(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const ProfileMainPage(),
-                                  ),
-                                ).then((_) {
-                                  // UC-202 · Fase 2: en Perfil pudo cambiar el
-                                  // modo de registro.
-                                  if (!context.mounted) return;
-                                  context.read<WalkRecordingModeBloc>().add(
-                                    LoadWalkRecordingModeEvent(),
-                                  );
-                                  context.read<TodayWalkTotalsBloc>().add(
-                                    LoadTodayWalkTotalsEvent(),
-                                  );
-                                });
-                              },
-                              child: Column(
-                                children: [
-                                  InitialsAvatar(
-                                    firstName: state.name[0],
-                                    lastName: state.name[1],
-                                    size: context.iconSize.xl + 20,
-                                  ),
-                                  // CustomTextWidget(label: 'Perfil', fontSize: context.fontsSize.caption),
-                                ],
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-                      return const SizedBox();
-                    },
-                  ),
-    
-                  SizedBox(height: context.spacing.lg),
-    
                   // UC-202 · Fase 2: progreso de hoy (solo con registro automático)
                   const AutoWalkTodayCard(),
     
                   SizedBox(height: context.spacing.lg),
-    
+
+                  // UC-209: racha y resumen de la semana.
+                  StreakSection.week(bottomSpacing: context.spacing.lg),
+
                   // CAMBIO: reemplaza "Caminata reciente" (mapa y gráfica,
                   // que siguen en Progreso > Caminatas).
                   const RecentActivitiesSection(),
@@ -446,10 +416,90 @@ class _MemberHomePageState extends State<_MemberHomePage> {
                   //   },
                   // ),
                 ],
+                ),
               ),
             ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Saludo y avatar (abre Perfil) sobre el encabezado con degradado.
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = brandHeaderForeground(context);
+    final avatarSize = context.iconSize.xl + 20;
+
+    return BrandHeader(
+      child: BlocBuilder<GetUserNameBloc, ProfileState>(
+        builder: (context, state) {
+          // Mientras carga, el encabezado ya ocupa su lugar.
+          if (state is! UserNameLoaded) return SizedBox(height: avatarSize);
+
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // CAMBIO: saludo con frase de bienvenida debajo. Expanded para
+              // que la frase baje de línea sin empujar el avatar.
+              Expanded(
+                child: HomeGreeting(
+                  firstName: state.name[0],
+                  message: sessionWelcomeMessage,
+                  color: foreground,
+                  accentColor: isDark ? foreground : colors.primary,
+                ),
+              ),
+              SizedBox(width: context.spacing.md),
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ProfileMainPage(),
+                    ),
+                  ).then((_) {
+                    // UC-202 · Fase 2: en Perfil pudo cambiar el modo de
+                    // registro.
+                    if (!context.mounted) return;
+                    context.read<WalkRecordingModeBloc>().add(
+                      LoadWalkRecordingModeEvent(),
+                    );
+                    context.read<TodayWalkTotalsBloc>().add(
+                      LoadTodayWalkTotalsEvent(),
+                    );
+                  });
+                },
+                child: BlocBuilder<ProfilePhotoBloc, ProfilePhotoState>(
+                  builder: (context, photo) => ProfileAvatar(
+                    path: photo.photos.avatarPath,
+                    size: avatarSize,
+                    ringColor: colors.onPrimary,
+                    fallback: InitialsAvatar(
+                      firstName: state.name[0],
+                      lastName: state.name[1],
+                      size: avatarSize,
+                      backgroundColor: colors.surface,
+                      textColor: isDark
+                          ? colors.textPrimary
+                          : colors.onSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

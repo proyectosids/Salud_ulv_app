@@ -2,8 +2,9 @@ import 'package:salud_ulv_app/src/core/models/group.dart';
 
 // UC-402: ranking, sumatoria y aporte de la persona. Caminata se mide en pasos;
 // running y ciclismo en metros.
+// Rediseño: periodo año, puntos para la gráfica de línea y podio.
 
-enum ProgressPeriod { week, month }
+enum ProgressPeriod { week, month, year }
 
 class RankedMember {
   const RankedMember(this.member, this.type, this.activity);
@@ -27,7 +28,11 @@ double _measure(ActivityGroupType type, int? steps, double meters) =>
 
 MemberActivity? _activityOf(GroupParticipant member, ActivityGroupType type, ProgressPeriod period) {
   final totals = member.totals[type];
-  return period == ProgressPeriod.week ? totals?.week : totals?.month;
+  return switch (period) {
+    ProgressPeriod.week => totals?.week,
+    ProgressPeriod.month => totals?.month,
+    ProgressPeriod.year => totals?.year,
+  };
 }
 
 /// De mayor a menor; sin registros al final (en empates se conserva el orden).
@@ -81,8 +86,33 @@ MemberActivity sumActivity(
   return MemberActivity(steps: steps, distanceMeters: meters);
 }
 
-/// Semana: una barra por día (L a D). Mes: una por cada bloque de 7 días.
-List<ProgressBar> progressBars(GroupProgress progress, ActivityGroupType type, ProgressPeriod period) {
+/// Hasta tres integrantes con actividad, en orden. Quien está en cero no sube.
+List<RankedMember> podiumOf(List<RankedMember> ranking) => [
+  for (final entry in ranking.take(3))
+    if (entry.activity != null &&
+        _measure(entry.type, entry.activity!.steps, entry.activity!.distanceMeters) > 0)
+      entry,
+];
+
+/// Semana: un valor por día (L a D). Mes: uno por cada bloque de 7 días. Año:
+/// uno por mes. Con [distance], caminata entrega metros en lugar de pasos.
+List<ProgressBar> progressBars(
+  GroupProgress progress,
+  ActivityGroupType type,
+  ProgressPeriod period, {
+  bool distance = false,
+}) {
+  double value(ProgressDay item) =>
+      distance ? item.distanceMeters : _measure(type, item.steps, item.distanceMeters);
+  if (period == ProgressPeriod.year) {
+    const months = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    final totals = List<double>.filled(months.length, 0);
+    for (final item in progress.monthlySeries[type] ?? const <ProgressDay>[]) {
+      if (item.date.year != progress.year?.start.year) continue;
+      totals[item.date.month - 1] += value(item);
+    }
+    return [for (var i = 0; i < months.length; i++) ProgressBar(months[i], totals[i])];
+  }
   final range = period == ProgressPeriod.week ? progress.week : progress.month;
   // En UTC para que un cambio de horario no mueva un día de barra.
   DateTime day(DateTime date) => DateTime.utc(date.year, date.month, date.day);
@@ -98,7 +128,7 @@ List<ProgressBar> progressBars(GroupProgress progress, ActivityGroupType type, P
     final offset = day(item.date).difference(start).inDays;
     if (offset < 0 || offset >= days) continue;
     final index = period == ProgressPeriod.week ? offset : offset ~/ 7;
-    values[index] += _measure(type, item.steps, item.distanceMeters);
+    values[index] += value(item);
   }
   return [for (var i = 0; i < labels.length; i++) ProgressBar(labels[i], values[i])];
 }

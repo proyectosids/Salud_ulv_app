@@ -182,12 +182,17 @@ class MetricChip extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.dense = false,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+
+  /// CAMBIO (tarjeta de progreso del grupo): píldora más chica. Sin él se ve
+  /// como antes.
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -208,8 +213,8 @@ class MetricChip extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             padding: EdgeInsets.symmetric(
-              horizontal: spacing.md,
-              vertical: spacing.sm,
+              horizontal: dense ? spacing.sm + spacing.xxs : spacing.md,
+              vertical: dense ? spacing.xs + spacing.xxs : spacing.sm,
             ),
             decoration: BoxDecoration(
               color: selected ? colors.tertiary : colors.surface,
@@ -227,7 +232,9 @@ class MetricChip extends StatelessWidget {
                   label,
                   style: TextStyle(
                     color: foreground,
-                    fontSize: context.fontsSize.caption,
+                    fontSize: dense
+                        ? context.fontsSize.details
+                        : context.fontsSize.caption,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),

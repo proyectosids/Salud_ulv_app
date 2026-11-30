@@ -58,6 +58,13 @@
 		<key>NSMotionUsageDescription</key>
 		<string>Salud ULV usa los sensores de movimiento durante el ejercicio para estimar pasos y cadencia.</string>
 
+		<!-- Compartir actividad: elegir una foto de fondo (galería, sin cámara) y
+		     "Descargar", que guarda la imagen en Fotos. -->
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Salud ULV usa la foto que elijas como fondo de la imagen de tu actividad.</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>Salud ULV guarda en tus fotos la imagen de tu actividad cuando tocas Descargar.</string>
+
 		<!-- UC-202: segundo plano. El modo "location" mantiene la app activa mientras
 		     hay una actividad en curso (iOS muestra el indicador azul de ubicación).
 		     Sin él, iOS suspende la app al salir de ella y la caminata deja de

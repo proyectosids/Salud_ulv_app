@@ -12,6 +12,8 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/fonts_size
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/buttons.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/info.dart';
+// CAMBIO (rediseño de avisos): los avisos de esta pantalla usan CustomSnackBar.
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
 
 
 class SelectRolePage extends StatelessWidget {
@@ -61,12 +63,10 @@ class _SelectRolePageState extends State<_SelectRolePage> {
         child: BlocListener<SelectRoleBloc, ProfileState>(
           listener: (context, state) {
             if (state is RoleSelected) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  behavior: .floating,
-                  backgroundColor: context.colors.success  ,
-                  content: Text('Rol cambiado a: ${state.role}'))
-                );
+              CustomSnackBar.showSuccess(
+                context,
+                'Rol cambiado a: ${state.role}',
+              );
 
               Navigator.pushAndRemoveUntil(
                   context,

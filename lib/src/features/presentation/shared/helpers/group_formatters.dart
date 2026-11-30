@@ -1,4 +1,5 @@
 import 'package:salud_ulv_app/src/core/models/group.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/helpers/activity_formatters.dart';
 
 // UC-401 · TEXTOS DE LOS GRUPOS (archivo nuevo)
 
@@ -50,6 +51,12 @@ String formatMonth(DateTime month) {
   ];
   return '${months[month.month - 1]} ${month.year}';
 }
+
+/// Pasos en caminata y kilómetros en running y ciclismo (rediseño del ranking).
+String formatActivityFigure(ActivityGroupType type, MemberActivity? activity) =>
+    type == ActivityGroupType.walk
+    ? formatSteps(activity?.steps ?? 0)
+    : formatKilometers(activity?.distanceMeters);
 
 /// "Elige tu vicerrectoría", o "Elige tu grupo" si el nivel mezcla varios.
 String groupLevelTitle(List<IGroup> level) {

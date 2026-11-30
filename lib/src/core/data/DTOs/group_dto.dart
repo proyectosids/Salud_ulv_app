@@ -3,6 +3,7 @@ import 'package:salud_ulv_app/src/core/models/group.dart';
 // UC-401 (cambios): se leen el árbol (padre, nivel, si admite integrantes), la
 // ruta, la semana y los integrantes con su actividad. Nuevos DTO de los grupos
 // de actividad y de "mis grupos". (Antes los integrantes eran UserDTO.)
+// UC-402 / UC-403 (rediseño): se leen el año y la imagen de cada grupo.
 
 class GroupDTO {
   final int? groupID;
@@ -15,6 +16,7 @@ class GroupDTO {
   final List<String> path;
   final GroupProgress? progress;
   final List<GroupParticipant> members;
+  final GroupImageRef? image;
 
   GroupDTO({
     required this.groupID,
@@ -27,6 +29,7 @@ class GroupDTO {
     this.isJoinable = false,
     this.path = const [],
     this.progress,
+    this.image,
   });
 
   // ─── JSON → DTO ──────────────────────────────────
@@ -42,7 +45,18 @@ class GroupDTO {
       path: (json['path'] as List<dynamic>? ?? []).cast<String>(),
       progress: progressFromJson(json),
       members: membersFromJson(json['members']),
+      image: imageFromJson(json['image'], GroupImageKind.ulv),
     );
+  }
+
+  /// La versión se usa como nombre de archivo: solo letras hexadecimales.
+  static GroupImageRef? imageFromJson(Object? json, GroupImageKind kind) {
+    if (json is! Map<String, dynamic>) return null;
+    final id = (json['id'] as num?)?.toInt();
+    final version = json['version'];
+    if (id == null || version is! String) return null;
+    if (!RegExp(r'^[0-9a-f]{16}$').hasMatch(version)) return null;
+    return GroupImageRef(kind: kind, id: id, version: version);
   }
 
   // ─── DTO → Domain ─────────────────────────────────
@@ -58,6 +72,7 @@ class GroupDTO {
       path: path,
       progress: progress,
       members: members,
+      image: image,
     );
   }
 
@@ -104,6 +119,7 @@ class GroupDTO {
     final month = rangeFromJson(json['month']);
     if (week == null || month == null) return null;
     final series = json['series'] as Map<String, dynamic>? ?? {};
+    final monthlySeries = json['monthlySeries'] as Map<String, dynamic>? ?? {};
     final effort = json['effort'] as Map<String, dynamic>? ?? {};
     return GroupProgress(
       effort: {
@@ -112,28 +128,35 @@ class GroupDTO {
             _types[entry.key]!: PeriodEffort(
               week: _summaryFromJson((entry.value as Map)['week']),
               month: _summaryFromJson((entry.value as Map)['month']),
+              year: _summaryFromJson((entry.value as Map)['year']),
             ),
       },
       week: week,
       month: month,
+      year: rangeFromJson(json['year']),
+      monthlySeries: _seriesFromJson(monthlySeries),
       types: [
         for (final name in json['types'] as List<dynamic>? ?? [])
           if (_types[name] != null) _types[name]!,
       ],
-      series: {
-        for (final entry in series.entries)
-          if (_types[entry.key] != null)
-            _types[entry.key]!: [
-              for (final day in (entry.value as List).cast<Map<String, dynamic>>())
-                ProgressDay(
-                  date: DateTime.parse('${day['date']}'),
-                  steps: (day['steps'] as num?)?.toInt(),
-                  distanceMeters: (day['distance'] as num?)?.toDouble() ?? 0,
-                ),
-            ],
-      },
+      series: _seriesFromJson(series),
     );
   }
+
+  static Map<ActivityGroupType, List<ProgressDay>> _seriesFromJson(
+    Map<String, dynamic> series,
+  ) => {
+    for (final entry in series.entries)
+      if (_types[entry.key] != null)
+        _types[entry.key]!: [
+          for (final day in (entry.value as List).cast<Map<String, dynamic>>())
+            ProgressDay(
+              date: DateTime.parse('${day['date']}'),
+              steps: (day['steps'] as num?)?.toInt(),
+              distanceMeters: (day['distance'] as num?)?.toDouble() ?? 0,
+            ),
+        ],
+  };
 
   static List<GroupParticipant> membersFromJson(Object? json) {
     if (json is! List) return [];
@@ -150,6 +173,7 @@ class GroupDTO {
               _types[entry.key]!: PeriodTotals(
                 week: figuresFromJson((entry.value as Map)['week']),
                 month: figuresFromJson((entry.value as Map)['month']),
+                year: figuresFromJson((entry.value as Map)['year']),
               ),
         },
       );
@@ -185,6 +209,7 @@ class ActivityGroupDTO {
       },
       progress: GroupDTO.progressFromJson(json),
       members: GroupDTO.membersFromJson(json['members']),
+      image: GroupDTO.imageFromJson(json['image'], GroupImageKind.activity),
     );
   }
 }

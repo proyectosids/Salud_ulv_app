@@ -22,12 +22,8 @@ Future<void> showPersonalInfoDialog(BuildContext context) {
   return CustomDialog.show(
     context,
     title: 'Datos personales',
-    // En pantallas chicas o con letra grande, el formulario se desplaza.
-    child: Flexible(
-      child: SingleChildScrollView(
-        child: BlocProvider.value(value: bloc, child: const PersonalInfoForm()),
-      ),
-    ),
+    // CAMBIO: CustomDialog ya desplaza el contenido en pantallas chicas.
+    child: BlocProvider.value(value: bloc, child: const PersonalInfoForm()),
   );
 }
 
@@ -58,9 +54,13 @@ Future<DateTime?> pickBirthDate(BuildContext context, DateTime? current) {
     builder: (pickerContext, child) {
       final theme = Theme.of(pickerContext);
       // Mismo criterio que CustomDialog para el texto sobre el color de acento.
-      final onAccent = theme.brightness == Brightness.dark
-          ? colors.textPrimary
-          : colors.textAlt;
+      // CAMBIO (paletas de color): se comprueba que se lea sobre el acento.
+      final onAccent = colors.readableOn(
+        colors.secondary,
+        preferred: theme.brightness == Brightness.dark
+            ? colors.textPrimary
+            : colors.textAlt,
+      );
 
       return Localizations.override(
         context: pickerContext,
@@ -287,8 +287,12 @@ class _PersonalInfoFieldsState extends State<_PersonalInfoFields> {
           onPressed: _submit,
           fullWidth: true,
           // En oscuro el texto por defecto casi no se distingue del botón.
+          // CAMBIO (paletas de color): o el que se lea sobre el botón.
           textColor: Theme.of(context).brightness == Brightness.dark
-              ? colors.textPrimary
+              ? colors.readableOn(
+                  colors.tertiary,
+                  preferred: colors.textPrimary,
+                )
               : null,
         ),
       ],

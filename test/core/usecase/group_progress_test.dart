@@ -5,6 +5,8 @@ import 'package:salud_ulv_app/src/core/usecase/group/group_progress.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_progress_card.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/group_widgets.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/activity_metric_chart.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/graphs.dart';
 
 // UC-402: ranking, sumatoria, aporte y gráficas del grupo.
 
@@ -73,6 +75,72 @@ void main() {
     expect(month.map((bar) => bar.value), [100, 0, 0, 12000, 0]);
   });
 
+  test('el año suma por mes, en pasos o en distancia', () {
+    final progress = GroupProgress(
+      week: _progress.week,
+      month: _progress.month,
+      year: ActivityWeek(start: DateTime(2026, 1, 1), end: DateTime(2026, 12, 31)),
+      types: _progress.types,
+      monthlySeries: {
+        ActivityGroupType.walk: [
+          ProgressDay(date: DateTime(2026, 3), steps: 50, distanceMeters: 1),
+          ProgressDay(date: DateTime(2026, 11), steps: 70, distanceMeters: 1),
+        ],
+      },
+    );
+    final year = progressBars(progress, ActivityGroupType.walk, ProgressPeriod.year);
+    expect(year.length, 12);
+    expect(year[2].value, 50);
+    expect(year[10].value, 70);
+    final meters = progressBars(progress, ActivityGroupType.walk, ProgressPeriod.year, distance: true);
+    expect(meters[2].value, 1);
+  });
+
+  test('al podio solo suben quienes tienen actividad', () {
+    List<String?> podium(ActivityGroupType type) => [
+      for (final entry in podiumOf(rankMembers(_members, type, ProgressPeriod.week)))
+        entry.member.firstname,
+    ];
+    expect(podium(ActivityGroupType.walk), ['Beto', 'Ana']);
+    expect(podium(ActivityGroupType.cycling), isEmpty);
+  });
+
+  testWidgets('la lista empieza en el 4.º, recorta, deja ver mi fila y se abre', (tester) async {
+    final members = [
+      for (var i = 1; i <= 12; i++)
+        _member('P$i', isMe: i == 11, steps: 1300 - i * 100),
+    ];
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 3000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GroupRoster(title: 'Mi grupo', progress: _progress, members: members),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Podio (P1 a P3), cinco más (P4 a P8) y la propia (P11).
+    expect(find.text('P4'), findsOneWidget);
+    expect(find.text('P8'), findsOneWidget);
+    expect(find.text('P9'), findsNothing);
+    expect(find.text('P11 (tú)'), findsOneWidget);
+
+    await tester.tap(find.text('Ver todos'));
+    await tester.pumpAndSettle();
+    expect(find.text('P9'), findsOneWidget);
+    expect(find.text('P12'), findsOneWidget);
+    await tester.tap(find.text('Ver menos'));
+    await tester.pumpAndSettle();
+    expect(find.text('P9'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('porcentaje en texto: sin redondear a 0% o 100% lo que no lo es', () {
     expect(contributionLabel(0, 100), '0%');
     expect(contributionLabel(1, 1000), '<1%');
@@ -95,6 +163,8 @@ void main() {
         ),
       ),
     );
+    // Sin año en los datos no se ofrece.
+    expect(find.text('Año'), findsNothing);
     // La dona se llena con animación; el porcentaje se lee desde el principio.
     expect(find.text('25%'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
@@ -111,8 +181,34 @@ void main() {
     expect(find.text('640 kcal'), findsOneWidget);
     expect(find.text('Tu aporte: 3,000 pasos'), findsOneWidget);
     expect(find.text('Resto del grupo: 9,000 pasos'), findsOneWidget);
+    // Podio: Beto y Ana tienen pasos; Carla no, y queda en la lista sin lugar.
     expect(find.text('Ana (tú)'), findsOneWidget);
+    expect(find.text('Beto'), findsOneWidget);
+    expect(find.text('Carla'), findsOneWidget);
+    expect(find.text('Sin registros'), findsOneWidget);
 
+    // Gráfica como la de Progreso: barras al inicio, líneas y pasos o distancia.
+    expect(find.byType(CustomDataChart), findsOneWidget);
+    expect(tester.widget<CustomDataChart>(find.byType(CustomDataChart)).type, ChartType.bar);
+    // Con 12,000 pasos el eje va en miles, para que los números no se partan.
+    expect(find.text('Total del grupo por día, en miles de pasos'), findsOneWidget);
+    expect(
+      tester.widget<CustomDataChart>(find.byType(CustomDataChart)).values,
+      [0, 12, 0, 0, 0, 0, 0],
+    );
+    await tester.ensureVisible(find.text('Líneas'));
+    await tester.tap(find.text('Líneas'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CustomDataChart>(find.byType(CustomDataChart)).type, ChartType.line);
+    await tester.ensureVisible(find.widgetWithText(MetricChip, 'Distancia'));
+    await tester.tap(find.widgetWithText(MetricChip, 'Distancia'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CustomDataChart>(find.byType(CustomDataChart)).values,
+      [0, 14, 0, 0, 0, 0, 0],
+    );
+
+    await tester.ensureVisible(find.text('Mes'));
     await tester.tap(find.text('Mes'));
     await tester.pumpAndSettle();
     expect(find.text('36,000'), findsOneWidget);

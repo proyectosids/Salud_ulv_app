@@ -158,6 +158,8 @@ class _RegisterAnthroPageState extends State<_RegisterAnthroPage> {
                             label: "Registro de datos antropométricos",
                             fontSize: context.fontsSize.display,
                             fontWeight: FontWeight.w700,
+                            // CAMBIO (toques suaves): título con color.
+                            color: context.colors.softTitle,
                           ),
                           SizedBox(height: context.spacing.md),
                           CustomTextWidget(
@@ -268,7 +270,12 @@ class _RegisterAnthroPageState extends State<_RegisterAnthroPage> {
                             label: 'Guardar',
                             fullWidth: true,
                             fontSize: context.fontsSize.body,
-                            textColor: context.colors.onSecondary,
+                            // CAMBIO (paletas de color): antes onSecondary
+                            // sobre secondary, casi ilegible.
+                            textColor: context.colors.readableOn(
+                              context.colors.secondary,
+                              preferred: context.colors.textAlt,
+                            ),
                             color: context.colors.secondary,
                             onPressed: () => _onSubmit(context),
                           ),

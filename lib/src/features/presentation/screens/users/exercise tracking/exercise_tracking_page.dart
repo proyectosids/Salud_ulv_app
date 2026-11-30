@@ -43,6 +43,12 @@
 //
 // La lógica de la sesión activa (iniciar, pausar, reanudar, guardar,
 // descartar, ruta restaurada, aviso de detención automática) no cambió.
+//
+// CAMBIO (resumen antes de guardar): el botón ✓ ya no guarda directo, abre
+// ActivityReviewPage (activity_review_page.dart), que guarda o descarta; al
+// guardar se abre la imagen para compartir. Las actividades demasiado cortas
+// se descartan solas, como antes. ExerciseSaved puede llegar sin punto final
+// (actividad sin GPS).
 
 import 'dart:async';
 
@@ -58,6 +64,7 @@ import 'package:salud_ulv_app/src/core/usecase/location/get_current_position.dar
 import 'package:salud_ulv_app/src/core/data/source/local/sensors/geolocator_sensor.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/helpers/tracking_map_follower.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/exercise_traker_widgets.dart';
+import 'package:salud_ulv_app/src/features/presentation/screens/users/exercise tracking/activity_review_page.dart';
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_bloc.dart'; // UC-208
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_goals_bloc/exercise_goals_event.dart'; // UC-208
 import 'package:salud_ulv_app/src/features/presentation/bloc/exercise_tracking_bloc/exercise_tracking_event.dart';
@@ -323,13 +330,20 @@ class _ExerciseTrackerMainPageState extends State<_ExerciseTrackerMainPage> {
       return;
     }
 
+    final failed = _mapStyle;
     setState(() {
       _recenter2DOnReady = true;
       // El mapa plano que corresponde: satélite si el 3D era satelital.
       _mapStyle = _mapStyle.flatFallback;
     });
     _notifyMapCapturesSwipes();
-    showMap3DUnavailableMessage(context, reason);
+    showMap3DUnavailableMessage(
+      context,
+      reason,
+      onRetry: () {
+        if (mounted) _onMapStyleChanged(failed);
+      },
+    );
   }
 
   // UC-202: si la actividad se retomó al reabrir la app, trae el recorrido que
@@ -459,14 +473,15 @@ class _ExerciseTrackerMainPageState extends State<_ExerciseTrackerMainPage> {
               }
 
               if (state is ExerciseSaved) {
-                setState(() {
-                  endPoint = LatLng(
-                    state.endLocation.latitude,
-                    state.endLocation.longitude,
-                  );
+                // CAMBIO: sin GPS no hay punto final que dibujar.
+                final end = state.endLocation;
+                if (end != null) {
+                  setState(() {
+                    endPoint = LatLng(end.latitude, end.longitude);
 
-                  points.add(endPoint!);
-                });
+                    points.add(endPoint!);
+                  });
+                }
               }
 
               if (state is ExerciseDiscarded || state is ExerciseInitial) {
@@ -497,10 +512,11 @@ class _ExerciseTrackerMainPageState extends State<_ExerciseTrackerMainPage> {
               }
 
               if (state is ExercisePermissionsDenied) {
-                CustomSnackBar.show(
+                // CAMBIO (rediseño de avisos): antes pasaba el color rojo a
+                // CustomSnackBar.show; ahora es un aviso de error con botón.
+                CustomSnackBar.showError(
                   context,
-                  message: state.message,
-                  backgroundColor: context.colors.danger,
+                  state.message,
                   action: state.canOpenSettings
                       ? SnackBarAction(
                           label: 'Abrir ajustes',
@@ -640,6 +656,12 @@ class _ExerciseTrackerMainPageState extends State<_ExerciseTrackerMainPage> {
                             liveSegment: live ? _follower.liveSegment : null,
                             onUserInteraction: _follower.userInteracted,
                             onUnavailable: _onMap3DUnavailable,
+                            // Un mapa guardado sin conexión no se abandona
+                            // porque falte alguna tesela.
+                            watchConnection:
+                                !_offlineFallback &&
+                                (shownStyle != MapStyle.maplibre3D ||
+                                    context.read<OfflineMapCubit>().state.online),
                             attributionBottomPadding: attributionPadding,
                           );
                         }
@@ -769,7 +791,10 @@ class _ExerciseTrackerMainPageState extends State<_ExerciseTrackerMainPage> {
                   },
                   child: SizeChangedLayoutNotifier(
                     key: _controlsKey,
-                    child: const TrackingBottomControls(),
+                    // CAMBIO: ✓ abre el resumen antes de guardar.
+                    child: TrackingBottomControls(
+                      onFinish: () => finishActivity(context),
+                    ),
                   ),
                 ),
               ),

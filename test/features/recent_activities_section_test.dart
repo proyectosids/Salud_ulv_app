@@ -15,6 +15,7 @@ import 'package:salud_ulv_app/src/features/presentation/shared/themes/icon_sizes
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/shadows.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/spacers.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/progress_meter.dart';
+import 'package:salud_ulv_app/src/features/services/local_notifications.dart';
 
 import '../helpers/fake_exercise_goals.dart';
 
@@ -183,9 +184,14 @@ void main() {
     await _pump(tester, const []);
 
     expect(
-      find.text('¿Quieres ver tus actividades recientes?'),
+      find.text('Al parecer no hay actividades recientes'),
       findsOneWidget,
     );
     expect(find.text('Actividad reciente'), findsNothing);
+
+    // El botón pide abrir la pestaña Actividades.
+    addTearDown(() => openActivityRequest.value = false);
+    await tester.tap(find.text('Comenzar actividad'));
+    expect(openActivityRequest.value, isTrue);
   });
 }
