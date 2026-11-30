@@ -31,6 +31,14 @@ class RegisterUserUsecase implements IRegisterMemberUseCase {
     this.onboarding,
   });
 
+  String capitalize(String text) {
+  if (text.isEmpty) return text;
+
+  return text[0].toUpperCase() + text.substring(1).toLowerCase();
+}
+
+
+
   @override
   Future<void> execute(User user, String password, int typeID) async {
     // Antes, sin conexión según connectivity_plus, salía en silencio y el BLoC
@@ -43,6 +51,13 @@ class RegisterUserUsecase implements IRegisterMemberUseCase {
     user.currentRole = RoleStrings.member;
     user.roles = [RoleStrings.member];
     user.createdAt = DateTime.now().toUtc();
+
+    // Capitalizes the user names
+    user.firstname = capitalize(user.firstname!);
+    user.surname = capitalize(user.surname!);
+    user.lastname = capitalize(user.lastname!);
+
+    
 
     final verificationToken = await tokenStorageRepo.getOTPToken();
     if (verificationToken == null) {

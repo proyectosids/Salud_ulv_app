@@ -16,7 +16,8 @@ class AppDatabase {
   // UC-208: v7 añade la tabla ExerciseGoal (metas de ejercicio)
   // UC-402: v8 envío por actividad (borrados pendientes y reenvío del historial)
   // Antropométricos: v9 reenvía los registros completados (datos avanzados)
-  static const int _version = 9;
+  // Actualización desde la tienda: v10 repara bases que vienen de antes de la 1.2.6
+  static const int _version = 10;
 
   static Future<Database> get database async {
   try {
@@ -28,6 +29,13 @@ class AppDatabase {
   }
 }
 
+  /// Solo para pruebas: permite abrir otra base en la misma ejecución.
+  @visibleForTesting
+  static Future<void> close() async {
+    await _db?.close();
+    _db = null;
+  }
+
   // ---------------------------------------------------------------------------
   // MIGRATIONS
   // Key = the version this migration upgrades the DB TO.
@@ -35,6 +43,33 @@ class AppDatabase {
   // Never edit a migration that has already shipped; add a new one instead.
   // ---------------------------------------------------------------------------
   static final Map<int, Future<void> Function(Database db)> _migrations = {
+    // La app no tiene los pasos 2 a 4: un teléfono que empezó con una versión
+    // anterior a la 1.2.6 puede seguir sin las tablas de correr y ciclismo, o con
+    // las categorías viejas (sin ciclismo). Solo agrega o corrige lo que falte;
+    // no borra datos, y en una base sana no cambia nada.
+    // Si más adelante cambian las tablas de correr o ciclismo, deja aquí una copia
+    // de cómo eran en la v10 antes de modificar _createRunningTables/Cycling.
+    10: (db) async {
+      // Toda base real tiene esta tabla desde la v1; sin ella no hay qué reparar.
+      if (!await _tableExists(db, 'ActivityCategory')) return;
+      await _repairActivityCategories(db);
+      if (!await _tableExists(db, 'RunningActivity')) {
+        await _createRunningTables(db);
+      }
+      if (!await _tableExists(db, 'CyclingActivity')) {
+        await _createCyclingTables(db);
+      }
+      // Cada tabla guarda un solo tipo; las bases v2 podían tener otro número.
+      for (final entry in const {
+        'WalkActivity': ExerciseCategoryIds.walk,
+        'RunningActivity': ExerciseCategoryIds.running,
+        'CyclingActivity': ExerciseCategoryIds.cycling,
+      }.entries) {
+        if (await _tableExists(db, entry.key)) {
+          await db.update(entry.key, {'categoryID': entry.value});
+        }
+      }
+    },
     // UC-208: metas de ejercicio (una por persona y ejercicio). Es una tabla
     // nueva: no toca datos existentes. Debe ser idéntica a la de _onCreate.
     7: (db) async {
@@ -279,7 +314,46 @@ class AppDatabase {
       ON WalkActivitySample(activityID, timestamp_ms)
     ''');
 
-    // ---- Running ----
+    await _createRunningTables(db);
+    await _createCyclingTables(db);
+    await _createExerciseGoalTable(db); // UC-208
+    await _createPendingDeletionTable(db); // UC-402
+  }
+
+  static Future<bool> _tableExists(Database db, String name) async {
+    final rows = await db.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: "type = 'table' AND name = ?",
+      whereArgs: [name],
+    );
+    return rows.isNotEmpty;
+  }
+
+  // Deja las tres categorías con su nombre actual. Se inserta o se renombra sin
+  // reemplazar filas: las actividades guardadas apuntan a ellas.
+  static Future<void> _repairActivityCategories(Database db) async {
+    for (final entry in const {
+      ExerciseCategoryIds.walk: 'walk',
+      ExerciseCategoryIds.running: 'running',
+      ExerciseCategoryIds.cycling: 'cycling',
+    }.entries) {
+      await db.insert('ActivityCategory', {
+        'categoryID': entry.key,
+        'categoryName': entry.value,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await db.update(
+        'ActivityCategory',
+        {'categoryName': entry.value},
+        where: 'categoryID = ?',
+        whereArgs: [entry.key],
+      );
+    }
+  }
+
+  // ---- Running ----
+  // La usan _onCreate y la migración 10.
+  static Future<void> _createRunningTables(Database db) async {
     await db.execute('''
       CREATE TABLE RunningActivity (
         activityID TEXT PRIMARY KEY NOT NULL,
@@ -336,8 +410,11 @@ class AppDatabase {
       CREATE INDEX idx_RunningActivitySample_activity_timestamp
       ON RunningActivitySample(activityID, timestamp_ms)
     ''');
+  }
 
-    // ---- Cycling ----
+  // ---- Cycling ----
+  // La usan _onCreate y la migración 10.
+  static Future<void> _createCyclingTables(Database db) async {
     await db.execute('''
       CREATE TABLE CyclingActivity (
         activityID TEXT PRIMARY KEY NOT NULL,
@@ -395,9 +472,6 @@ class AppDatabase {
       CREATE INDEX idx_CyclingActivitySample_activity_timestamp
       ON CyclingActivitySample(activityID, timestamp_ms)
     ''');
-
-    await _createExerciseGoalTable(db); // UC-208
-    await _createPendingDeletionTable(db); // UC-402
   }
 
   // UC-402: actividades ya enviadas que se borraron en el teléfono.

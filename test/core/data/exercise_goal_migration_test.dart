@@ -74,7 +74,7 @@ void main() {
       "AND name = 'ExerciseGoal'",
     );
     expect(tables, hasLength(1));
-    expect(await db.getVersion(), 9); // v9: reenvío de antropométricos
+    expect(await db.getVersion(), 10); // v10: reparación al actualizar
   });
 
   test('los datos que ya existían se conservan', () async {

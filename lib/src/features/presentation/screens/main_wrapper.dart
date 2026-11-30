@@ -2,6 +2,10 @@
 // MAIN WRAPPER (SOLO LÓGICA)
 // ============================================================
 //
+// CAMBIOS (aviso de actualización):
+// - AppUpdateGate envuelve la pantalla principal: si la tienda tiene una
+//   versión nueva, ofrece actualizar.
+//
 // CAMBIOS (recordatorio de ejercicio):
 // - MotivationReminderGate mantiene programado el mensaje diario (solo cuentas
 //   de Miembro).
@@ -92,6 +96,8 @@ import 'package:salud_ulv_app/src/features/presentation/screens/users/records/ma
 
 import 'package:salud_ulv_app/src/features/presentation/shared/themes/themes.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/anthro_sync_notice.dart';
+import 'package:salud_ulv_app/src/features/presentation/shared/widgets/app_update_gate.dart'; // actualización
+import 'package:salud_ulv_app/src/features/services/app_update_factory.dart'; // actualización
 import 'package:salud_ulv_app/src/features/services/anthro_sync_service.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/main_nav_bar.dart';
 import 'package:salud_ulv_app/src/features/presentation/shared/widgets/snackbar.dart';
@@ -158,33 +164,37 @@ class MainWrapper extends StatelessWidget {
       ],
       // CAMBIO (envío de antropométricos): al entrar se envía lo pendiente y se
       // muestra el aviso, en cualquier pestaña.
-      child: AnthroSyncNotice(
-        takeNoticeUsecase: createTakeAnthroSharedNoticeUseCase(),
-        sync: syncAnthroNow,
-        syncFinished: anthroSyncFinished,
-        // CAMBIO (onboarding): la bienvenida va encima de las pantallas y de la
-        // barra, solo para el rol Miembro y justo después de registrarse.
-        child: BlocBuilder<CheckRoleBLoc, AuthState>(
-          // CAMBIO (recordatorio de ejercicio): lo programado sigue al rol.
-          builder: (context, state) => MotivationReminderGate(
-            isMember: state is CheckAuthenticated
-                ? state.role == UserRole.member
-                : null,
-            sync: createMotivationReminderUseCase().sync,
-            child: OnboardingOverlay(
-              useCase: OnboardingUseCase(
-                const OnboardingStore(),
-                CurrentUserSession(),
-                UserLocalRepo(),
-              ),
-              enabled:
-                  state is CheckAuthenticated && state.role == UserRole.member,
-              child: _MainWrapper(
-                fullNavigationSpace: fullNavigationSpace,
-                initialIndex: initialIndex,
-                transparentNavigation: transparentNavigation,
-                floatingNavigation: floatingNavigation,
-                fadeContentEdge: fadeContentEdge,
+      // CAMBIO (aviso de actualización).
+      child: AppUpdateGate(
+        useCase: createCheckAppUpdateUseCase(),
+        child: AnthroSyncNotice(
+          takeNoticeUsecase: createTakeAnthroSharedNoticeUseCase(),
+          sync: syncAnthroNow,
+          syncFinished: anthroSyncFinished,
+          // CAMBIO (onboarding): la bienvenida va encima de las pantallas y de la
+          // barra, solo para el rol Miembro y justo después de registrarse.
+          child: BlocBuilder<CheckRoleBLoc, AuthState>(
+            // CAMBIO (recordatorio de ejercicio): lo programado sigue al rol.
+            builder: (context, state) => MotivationReminderGate(
+              isMember: state is CheckAuthenticated
+                  ? state.role == UserRole.member
+                  : null,
+              sync: createMotivationReminderUseCase().sync,
+              child: OnboardingOverlay(
+                useCase: OnboardingUseCase(
+                  const OnboardingStore(),
+                  CurrentUserSession(),
+                  UserLocalRepo(),
+                ),
+                enabled:
+                    state is CheckAuthenticated && state.role == UserRole.member,
+                child: _MainWrapper(
+                  fullNavigationSpace: fullNavigationSpace,
+                  initialIndex: initialIndex,
+                  transparentNavigation: transparentNavigation,
+                  floatingNavigation: floatingNavigation,
+                  fadeContentEdge: fadeContentEdge,
+                ),
               ),
             ),
           ),
